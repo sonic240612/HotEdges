@@ -11,16 +11,21 @@ using HotEdgesCore;
 
 namespace HotEdgesApp
 {
-    public sealed class ToastWindow : Window
+    public sealed class ToastWindow : Window, IToastPresenter
     {
+        private readonly IScreenProvider _screenProvider;
+        private readonly IInputStateReader _inputReader;
         private readonly Border _pillBorder;
         private readonly TextBlock _iconText;
         private readonly TextBlock _titleText;
         private readonly TextBlock _subtitleText;
         private readonly DispatcherTimer _dismissTimer;
 
-        public ToastWindow()
+        public ToastWindow(IScreenProvider screenProvider = null, IInputStateReader inputReader = null)
         {
+            _screenProvider = screenProvider ?? Win32ScreenProvider.Instance;
+            _inputReader = inputReader ?? Win32InputStateReader.Instance;
+
             WindowStyle = WindowStyle.None;
             AllowsTransparency = true;
             Background = Brushes.Transparent;
@@ -82,26 +87,20 @@ namespace HotEdgesApp
 
             _dismissTimer = new DispatcherTimer
             {
-                Interval = TimeSpan.FromMilliseconds(1200)
+                Interval = TimeSpan.FromMilliseconds(UiConstants.ToastDisplayDurationMs)
             };
             _dismissTimer.Tick += (_, _) =>
             {
                 _dismissTimer.Stop();
-                var anim = new DoubleAnimation(1.0, 0.0, TimeSpan.FromMilliseconds(240));
+                var anim = new DoubleAnimation(1.0, 0.0, TimeSpan.FromMilliseconds(UiConstants.ToastFadeDurationMs));
                 anim.Completed += (_, _) =>
                 {
-                    if (Opacity <= 0.05) Hide();
+                    if (Opacity <= UiConstants.ToastDismissOpacityThreshold) Hide();
                 };
                 BeginAnimation(OpacityProperty, anim);
             };
 
-            SourceInitialized += (_, _) =>
-            {
-                var hwnd = new WindowInteropHelper(this).Handle;
-                int ex = NativeMethods.GetWindowLongW(hwnd, NativeMethods.GWL_EXSTYLE);
-                NativeMethods.SetWindowLongW(hwnd, NativeMethods.GWL_EXSTYLE,
-                    ex | NativeMethods.WS_EX_TRANSPARENT | NativeMethods.WS_EX_NOACTIVATE | NativeMethods.WS_EX_TOOLWINDOW);
-            };
+            Win32WindowHelper.MakeClickThroughOverlay(this);
         }
 
         public void ShowToast(string title, string subtitle, string glyph, bool isError)
@@ -112,8 +111,8 @@ namespace HotEdgesApp
             bool dark = Theme.IsDarkMode;
             _pillBorder.Background = Theme.BrushFrom(dark ? "#EE1F242D" : "#F5FFFFFF");
             _pillBorder.BorderBrush = Theme.BrushFrom(dark ? "#3B4252" : "#DCE1EA");
-            _titleText.Foreground = Theme.BrushFrom(dark ? "#F3F4F6" : "#111827");
-            _subtitleText.Foreground = Theme.BrushFrom(dark ? "#9CA3AF" : "#6B7280");
+            _titleText.Foreground = Theme.TextPrimary;
+            _subtitleText.Foreground = Theme.TextSecondary;
             _iconText.Foreground = isError ? Theme.RedBrush : Theme.AccentBrush;
 
             _iconText.Text = string.IsNullOrEmpty(glyph) ? "⚡" : glyph;
@@ -139,11 +138,11 @@ namespace HotEdgesApp
 
         private void PositionOnActiveScreen()
         {
-            var screens = NativeMethods.EnumerateScreens();
+            var screens = _screenProvider.GetScreens();
             ScreenDescriptor target = screens.FirstOrDefault();
-            if (NativeMethods.GetCursorPos(out var pt))
+            if (_inputReader.TryGetCursorPosition(out var pt))
             {
-                var found = ScreenGeometry.ScreenContaining(new PointD(pt.x, pt.y), screens);
+                var found = ScreenGeometry.ScreenContaining(pt, screens);
                 if (found != null) target = found;
             }
             if (target == null) return;
@@ -151,10 +150,10 @@ namespace HotEdgesApp
             var hwnd = new WindowInteropHelper(this).Handle;
             if (hwnd == IntPtr.Zero) return;
 
-            int physW = Math.Max(100, (int)Math.Round(ActualWidth * target.DpiScale));
-            int physH = Math.Max(40, (int)Math.Round(ActualHeight * target.DpiScale));
+            int physW = Math.Max(UiConstants.ToastMinWidthPx, (int)Math.Round(ActualWidth * target.DpiScale));
+            int physH = Math.Max(UiConstants.ToastMinHeightPx, (int)Math.Round(ActualHeight * target.DpiScale));
             int x = (int)Math.Round(target.Frame.MidX - physW / 2.0);
-            int y = (int)Math.Round(target.Frame.Top + 18 * target.DpiScale);
+            int y = (int)Math.Round(target.Frame.Top + UiConstants.ToastTopMarginPt * target.DpiScale);
 
             NativeMethods.SetWindowPos(
                 hwnd,

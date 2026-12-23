@@ -1,5 +1,5 @@
 param(
-    [string]$Version = "1.1.0"
+    [string]$Version = "1.1.1"
 )
 
 $ErrorActionPreference = "Stop"
@@ -33,7 +33,9 @@ function Find-RoslynCsc {
 $csc = Find-RoslynCsc
 $fxDir = "C:\Windows\Microsoft.NET\Framework64\v4.0.30319"
 $wpfDir = Join-Path $fxDir "WPF"
-$installerSrc = Join-Path $rootDir "src\HotEdgesInstaller\Program.cs"
+$installerSources = @(
+    Get-ChildItem -Path (Join-Path $rootDir "src\HotEdgesInstaller") -Filter "*.cs" -Recurse | ForEach-Object { $_.FullName }
+)
 
 # 2. Build self-contained Setup.exe with embedded HotEdges.exe
 & $csc /nologo /target:winexe /platform:x64 /langversion:latest /utf8output /optimize+ `
@@ -49,7 +51,7 @@ $installerSrc = Join-Path $rootDir "src\HotEdgesInstaller\Program.cs"
     "/r:$wpfDir\PresentationCore.dll" `
     "/r:$wpfDir\PresentationFramework.dll" `
     "/r:$wpfDir\WindowsBase.dll" `
-    $installerSrc
+    @installerSources
 
 if ($LASTEXITCODE -ne 0) {
     throw "Installer build failed with exit code $LASTEXITCODE"

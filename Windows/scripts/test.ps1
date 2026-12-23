@@ -20,8 +20,8 @@ if (!$csc) {
 
 $fxDir = "C:\Windows\Microsoft.NET\Framework64\v4.0.30319"
 $sources = @(
-    Get-ChildItem -Path (Join-Path $rootDir "src\HotEdgesCore") -Filter "*.cs" | ForEach-Object { $_.FullName }
-    Get-ChildItem -Path (Join-Path $rootDir "tests\HotEdgesCoreTests") -Filter "*.cs" | ForEach-Object { $_.FullName }
+    Get-ChildItem -Path (Join-Path $rootDir "src\HotEdgesCore") -Filter "*.cs" -Recurse | ForEach-Object { $_.FullName }
+    Get-ChildItem -Path (Join-Path $rootDir "tests\HotEdgesCoreTests") -Filter "*.cs" -Recurse | ForEach-Object { $_.FullName }
 )
 
 & $csc /nologo /target:exe /platform:x64 /langversion:latest /utf8output /debug+ `

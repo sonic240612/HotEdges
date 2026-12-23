@@ -2,9 +2,8 @@ using System;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
-using System.Windows.Data;
 using System.Windows.Media;
-using Microsoft.Win32;
+using HotEdgesCore;
 using WpfBrush = System.Windows.Media.Brush;
 using WpfColor = System.Windows.Media.Color;
 using WpfFontFamily = System.Windows.Media.FontFamily;
@@ -16,20 +15,12 @@ namespace HotEdgesApp
         public static readonly WpfFontFamily UiFont = new WpfFontFamily("Malgun Gothic, Segoe UI Variable Text, Segoe UI");
         public static readonly WpfFontFamily MonoFont = new WpfFontFamily("Cascadia Mono, Consolas, Malgun Gothic");
 
-        public static bool IsDarkMode
-        {
-            get
-            {
-                try
-                {
-                    using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
-                    var val = key?.GetValue("AppsUseLightTheme");
-                    if (val is int intVal) return intVal == 0;
-                }
-                catch { }
-                return false;
-            }
-        }
+        /// <summary>
+        /// Injected theme reader; defaults to Windows registry preference reader.
+        /// </summary>
+        public static IThemePreferenceReader ThemeReader { get; set; } = WindowsThemePreferenceReader.Instance;
+
+        public static bool IsDarkMode => ThemeReader?.IsDarkMode() ?? false;
 
         public static WpfBrush WindowBg => BrushFrom(IsDarkMode ? "#181A20" : "#F4F6FA");
         public static WpfBrush PanelBg => BrushFrom(IsDarkMode ? "#20232B" : "#FFFFFF");
@@ -51,6 +42,8 @@ namespace HotEdgesApp
         public static WpfBrush RedBrush => BrushFrom("#DC2626");
         public static WpfBrush RedSoftBrush => BrushFrom(IsDarkMode ? "#3B1818" : "#FEE2E2");
 
+        public static WpfColor ColorOf(WpfBrush brush) => ((SolidColorBrush)brush).Color;
+
         public static SolidColorBrush BrushFrom(string hex)
         {
             var color = (WpfColor)System.Windows.Media.ColorConverter.ConvertFromString(hex);
@@ -64,6 +57,54 @@ namespace HotEdgesApp
             var b = new SolidColorBrush(WpfColor.FromArgb(alpha, baseColor.R, baseColor.G, baseColor.B));
             b.Freeze();
             return b;
+        }
+
+        public static WpfBrush ZoneAccentBrush(ScreenZone zone) =>
+            zone.IsCorner() ? AccentBrush : TealBrush;
+
+        public static ControlTemplate CreateRoundedButtonTemplate(
+            double cornerRadius = 7,
+            Thickness? padding = null,
+            WpfBrush hoverBackground = null,
+            bool addDisabledOpacity = false,
+            bool useBoundPadding = true)
+        {
+            var template = new ControlTemplate(typeof(Button));
+            var border = new FrameworkElementFactory(typeof(Border), "BtnBorder");
+            border.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Control.BackgroundProperty));
+            border.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(Control.BorderBrushProperty));
+            border.SetValue(Border.BorderThicknessProperty, new TemplateBindingExtension(Control.BorderThicknessProperty));
+            border.SetValue(Border.CornerRadiusProperty, new CornerRadius(cornerRadius));
+            if (useBoundPadding)
+            {
+                border.SetValue(Border.PaddingProperty, new TemplateBindingExtension(Control.PaddingProperty));
+            }
+            else if (padding.HasValue)
+            {
+                border.SetValue(Border.PaddingProperty, padding.Value);
+            }
+
+            var presenter = new FrameworkElementFactory(typeof(ContentPresenter));
+            presenter.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+            presenter.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+            border.AppendChild(presenter);
+            template.VisualTree = border;
+
+            if (hoverBackground != null)
+            {
+                var hoverTrigger = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
+                hoverTrigger.Setters.Add(new Setter(Border.BackgroundProperty, hoverBackground, "BtnBorder"));
+                template.Triggers.Add(hoverTrigger);
+            }
+
+            if (addDisabledOpacity)
+            {
+                var disabledTrigger = new Trigger { Property = UIElement.IsEnabledProperty, Value = false };
+                disabledTrigger.Setters.Add(new Setter(UIElement.OpacityProperty, 0.45, "BtnBorder"));
+                template.Triggers.Add(disabledTrigger);
+            }
+
+            return template;
         }
 
         public static CheckBox CreateToggleSwitch(bool isChecked, Action<bool> onChanged)
@@ -130,10 +171,11 @@ namespace HotEdgesApp
             }
             else if (isDanger)
             {
+                var redColor = ColorOf(RedBrush);
                 bg = RedSoftBrush;
                 fg = RedBrush;
-                bd = BrushWithAlpha(((SolidColorBrush)RedBrush).Color, 70);
-                hoverBg = BrushWithAlpha(((SolidColorBrush)RedBrush).Color, 45);
+                bd = BrushWithAlpha(redColor, 70);
+                hoverBg = BrushWithAlpha(redColor, 45);
             }
             else
             {
@@ -146,30 +188,12 @@ namespace HotEdgesApp
             btn.Background = bg;
             btn.Foreground = fg;
             btn.BorderBrush = bd;
+            btn.Template = CreateRoundedButtonTemplate(
+                cornerRadius: 7,
+                hoverBackground: hoverBg,
+                addDisabledOpacity: true,
+                useBoundPadding: true);
 
-            var template = new ControlTemplate(typeof(Button));
-            var border = new FrameworkElementFactory(typeof(Border), "BtnBorder");
-            border.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Control.BackgroundProperty));
-            border.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(Control.BorderBrushProperty));
-            border.SetValue(Border.BorderThicknessProperty, new TemplateBindingExtension(Control.BorderThicknessProperty));
-            border.SetValue(Border.CornerRadiusProperty, new CornerRadius(7));
-            border.SetValue(Border.PaddingProperty, new TemplateBindingExtension(Control.PaddingProperty));
-
-            var presenter = new FrameworkElementFactory(typeof(ContentPresenter));
-            presenter.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center);
-            presenter.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-            border.AppendChild(presenter);
-            template.VisualTree = border;
-
-            var hoverTrigger = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
-            hoverTrigger.Setters.Add(new Setter(Border.BackgroundProperty, hoverBg, "BtnBorder"));
-            template.Triggers.Add(hoverTrigger);
-
-            var disabledTrigger = new Trigger { Property = UIElement.IsEnabledProperty, Value = false };
-            disabledTrigger.Setters.Add(new Setter(UIElement.OpacityProperty, 0.45, "BtnBorder"));
-            template.Triggers.Add(disabledTrigger);
-
-            btn.Template = template;
             if (onClick != null)
             {
                 btn.Click += (_, _) => onClick();

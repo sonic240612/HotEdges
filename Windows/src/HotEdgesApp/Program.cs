@@ -20,6 +20,9 @@ namespace HotEdgesApp
             }
             catch { }
 
+            // Wire platform-specific key character fallback without coupling KeyCodeMapper directly to Win32.
+            KeyCodeMapper.FallbackCharResolver = NativeMethods.MapVirtualKeyToChar;
+
             using var mutex = new Mutex(initiallyOwned: true, name: MutexName, createdNew: out bool createdNew);
             if (!createdNew)
             {
@@ -39,7 +42,17 @@ namespace HotEdgesApp
                 ShutdownMode = ShutdownMode.OnExplicitShutdown
             };
 
-            var appState = new AppState();
+            var screenProvider = Win32ScreenProvider.Instance;
+            var inputReader = Win32InputStateReader.Instance;
+            var appState = new AppState(
+                store: new ConfigStore(),
+                actionExecutor: new ActionExecutor(Win32KeyInputSender.Instance),
+                launchAtLoginService: WindowsLaunchAtLoginService.Instance,
+                screenProvider: screenProvider,
+                monitor: new HotEdgesMonitor(screenProvider, inputReader),
+                toast: new ToastWindow(screenProvider, inputReader),
+                overlayPresenter: new ZoneOverlayManager(screenProvider));
+
             var settingsWindow = new SettingsWindow(appState);
             app.MainWindow = settingsWindow;
 

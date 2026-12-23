@@ -1,5 +1,4 @@
 using System;
-using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -120,7 +119,7 @@ namespace HotEdgesApp
                 VerticalAlignment = VerticalAlignment.Center,
                 CornerRadius = new CornerRadius(8),
                 Padding = new Thickness(12, 8, 12, 8),
-                Background = Theme.BrushWithAlpha(((SolidColorBrush)Theme.PanelBg).Color, 225),
+                Background = Theme.BrushWithAlpha(Theme.ColorOf(Theme.PanelBg), 225),
                 BorderBrush = Theme.SubtleBorderBrush,
                 BorderThickness = new Thickness(1),
                 Child = calloutStack
@@ -137,7 +136,7 @@ namespace HotEdgesApp
 
         private static (TextBlock label, StackPanel chip) CreateLegendChip(Brush color)
         {
-            var c = ((SolidColorBrush)color).Color;
+            var c = Theme.ColorOf(color);
             var swatch = new Border
             {
                 Width = 10,
@@ -174,17 +173,15 @@ namespace HotEdgesApp
 
         private void RenderPreview()
         {
-            var screens = NativeMethods.EnumerateScreens();
-            var primary = screens.FirstOrDefault();
-            double sw = primary != null ? primary.Frame.Width / primary.DpiScale : 1920;
-            double sh = primary != null ? primary.Frame.Height / primary.DpiScale : 1080;
-
+            var (sw, sh) = ScreenGeometry.GetPrimaryLogicalSize(_appState.ScreenProvider);
             _screenResLabel.Text = $"({(int)Math.Round(sw)} × {(int)Math.Round(sh)} pt 기준)";
 
             var settings = _appState.Settings;
             var screenRect = new RectD(0, 0, sw, sh);
-            var metrics = ScreenGeometry.Metrics(screenRect, settings.CornerSize, settings.EdgeThickness, settings.EdgeLengthRatio, 1.0);
-            var zoneRects = ScreenGeometry.ZoneRects(screenRect, settings.CornerSize, settings.EdgeThickness, settings.EdgeLengthRatio, 1.0);
+            var metrics = ScreenGeometry.Metrics(
+                screenRect, settings.CornerSize, settings.EdgeThickness, settings.EdgeLengthRatio, GeometryConstants.DefaultDpiScale);
+            var zoneRects = ScreenGeometry.ZoneRects(
+                screenRect, settings.CornerSize, settings.EdgeThickness, settings.EdgeLengthRatio, GeometryConstants.DefaultDpiScale);
 
             _cornerLegendText.Text = $"꼭짓점 {(int)Math.Round(metrics.EffectiveCorner)}×{(int)Math.Round(metrics.EffectiveCorner)} pt";
             _edgeLegendText.Text = $"모서리 두께 {(int)Math.Round(metrics.EffectiveEdge)} pt";
@@ -193,7 +190,7 @@ namespace HotEdgesApp
 
             double hostW = _previewHost.ActualWidth;
             double hostH = _previewHost.ActualHeight;
-            if (hostW <= 20 || hostH <= 20) return;
+            if (hostW <= UiConstants.MinPreviewHostSize || hostH <= UiConstants.MinPreviewHostSize) return;
 
             double aspect = sw / Math.Max(1.0, sh);
             double boxH = Math.Min(hostH, hostW / aspect);
@@ -216,7 +213,7 @@ namespace HotEdgesApp
                 Height = Math.Max(0, boxH - 6),
                 RadiusX = 5,
                 RadiusY = 5,
-                Stroke = Theme.BrushWithAlpha(((SolidColorBrush)Theme.TextSecondary).Color, 70),
+                Stroke = Theme.BrushWithAlpha(Theme.ColorOf(Theme.TextSecondary), 70),
                 StrokeThickness = 1,
                 StrokeDashArray = new DoubleCollection { 4, 4 }
             };
@@ -226,16 +223,18 @@ namespace HotEdgesApp
 
             double scaleX = boxW / sw;
             double scaleY = boxH / sh;
-            var accentColor = ((SolidColorBrush)Theme.AccentBrush).Color;
-            var tealColor = ((SolidColorBrush)Theme.TealBrush).Color;
 
             foreach (var zone in ScreenZoneExtensions.All)
             {
                 if (!zoneRects.TryGetValue(zone, out var r)) continue;
                 double scaledW = r.Width * scaleX;
                 double scaledH = r.Height * scaleY;
-                double drawW = zone.IsEdge() && (zone == ScreenZone.LeftEdge || zone == ScreenZone.RightEdge) ? Math.Max(scaledW, 4) : Math.Max(scaledW, 6);
-                double drawH = zone.IsEdge() && (zone == ScreenZone.TopEdge || zone == ScreenZone.BottomEdge) ? Math.Max(scaledH, 4) : Math.Max(scaledH, 6);
+                double drawW = zone.IsEdge() && (zone == ScreenZone.LeftEdge || zone == ScreenZone.RightEdge)
+                    ? Math.Max(scaledW, 4)
+                    : Math.Max(scaledW, 6);
+                double drawH = zone.IsEdge() && (zone == ScreenZone.TopEdge || zone == ScreenZone.BottomEdge)
+                    ? Math.Max(scaledH, 4)
+                    : Math.Max(scaledH, 6);
 
                 double posX = r.MidX * scaleX - drawW / 2.0;
                 double posY = r.MidY * scaleY - drawH / 2.0;
@@ -244,7 +243,7 @@ namespace HotEdgesApp
                 if (zone == ScreenZone.TopEdge) posY = 0;
                 if (zone == ScreenZone.BottomEdge) posY = boxH - drawH;
 
-                var color = zone.IsCorner() ? accentColor : tealColor;
+                var color = Theme.ColorOf(Theme.ZoneAccentBrush(zone));
                 var rect = new Rectangle
                 {
                     Width = drawW,

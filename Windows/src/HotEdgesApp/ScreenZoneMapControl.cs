@@ -35,8 +35,8 @@ namespace HotEdgesApp
                 BorderBrush = Theme.BorderBrush,
                 ClipToBounds = true,
                 Background = new LinearGradientBrush(
-                    ((SolidColorBrush)Theme.PanelBg).Color,
-                    ((SolidColorBrush)Theme.SubtleBg).Color,
+                    Theme.ColorOf(Theme.PanelBg),
+                    Theme.ColorOf(Theme.SubtleBg),
                     new Point(0, 0),
                     new Point(1, 1))
             };
@@ -154,24 +154,12 @@ namespace HotEdgesApp
             {
                 Cursor = Cursors.Hand,
                 BorderThickness = new Thickness(1.2),
-                Margin = new Thickness(4)
+                Margin = new Thickness(4),
+                Template = Theme.CreateRoundedButtonTemplate(
+                    cornerRadius: 8,
+                    padding: new Thickness(4, 2, 4, 2),
+                    useBoundPadding: false)
             };
-
-            var template = new ControlTemplate(typeof(Button));
-            var border = new FrameworkElementFactory(typeof(Border));
-            border.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(BackgroundProperty));
-            border.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(BorderBrushProperty));
-            border.SetValue(Border.BorderThicknessProperty, new TemplateBindingExtension(BorderThicknessProperty));
-            border.SetValue(Border.CornerRadiusProperty, new CornerRadius(8));
-            border.SetValue(Border.PaddingProperty, new Thickness(4, 2, 4, 2));
-
-            var presenter = new FrameworkElementFactory(typeof(ContentPresenter));
-            presenter.SetValue(HorizontalAlignmentProperty, HorizontalAlignment.Center);
-            presenter.SetValue(VerticalAlignmentProperty, VerticalAlignment.Center);
-            border.AppendChild(presenter);
-            template.VisualTree = border;
-            btn.Template = template;
-
             btn.Click += (_, _) => _appState.SelectZone(zone);
 
             Grid.SetRow(btn, row);
@@ -191,102 +179,123 @@ namespace HotEdgesApp
             _centerCount.Text = selectedCount > 0 ? $"활성 규칙 {selectedCount}개" : "지정된 동작 없음";
             _centerMetrics.Text = $"꼭짓점 {(int)Math.Round(settings.CornerSize)}pt · 모서리 {(int)Math.Round(settings.EdgeLengthRatio * 100)}%";
 
-            double cornerScale = Math.Min(Math.Max(settings.CornerSize / 60.0, 0.8), 1.35);
-            double cornerW = 58.0 * cornerScale;
-            double cornerH = 34.0 * Math.Min(cornerScale, 1.2);
+            double cornerScale = Math.Min(
+                Math.Max(settings.CornerSize / AppDefaults.CornerSize, UiConstants.MapCornerScaleMin),
+                UiConstants.MapCornerScaleMax);
+            double cornerW = UiConstants.MapCornerBaseWidth * cornerScale;
+            double cornerH = UiConstants.MapCornerBaseHeight * Math.Min(cornerScale, UiConstants.MapCornerHeightScaleMax);
+
+            var accentColor = Theme.ColorOf(Theme.AccentBrush);
+            var greenColor = Theme.ColorOf(Theme.GreenBrush);
 
             foreach (var kvp in _zoneButtons)
             {
                 var zone = kvp.Key;
                 var btn = kvp.Value;
 
-                if (zone.IsCorner())
-                {
-                    btn.Width = cornerW;
-                    btn.Height = cornerH;
-                }
-                else if (zone == ScreenZone.TopEdge || zone == ScreenZone.BottomEdge)
-                {
-                    btn.Height = 32;
-                    btn.Width = double.NaN;
-                    btn.HorizontalAlignment = HorizontalAlignment.Stretch;
-                }
-                else
-                {
-                    btn.Width = 54;
-                    btn.Height = double.NaN;
-                    btn.VerticalAlignment = VerticalAlignment.Stretch;
-                }
+                ApplyButtonGeometry(btn, zone, cornerW, cornerH);
 
                 var rules = _appState.RulesFor(zone).Where(r => r.IsEnabled).ToList();
                 bool isSelected = selected == zone;
                 bool isLiveHit = _appState.ActiveHit?.Zone == zone;
-                bool hasRules = rules.Count > 0;
 
-                var accentColor = ((SolidColorBrush)Theme.AccentBrush).Color;
-                var greenColor = ((SolidColorBrush)Theme.GreenBrush).Color;
-
-                if (isLiveHit)
-                {
-                    btn.Background = Theme.BrushWithAlpha(greenColor, 85);
-                    btn.BorderBrush = Theme.GreenBrush;
-                    btn.BorderThickness = new Thickness(1.8);
-                }
-                else if (isSelected)
-                {
-                    btn.Background = Theme.AccentBrush;
-                    btn.BorderBrush = Theme.AccentBrush;
-                    btn.BorderThickness = new Thickness(1.8);
-                }
-                else if (hasRules)
-                {
-                    btn.Background = Theme.BrushWithAlpha(accentColor, 36);
-                    btn.BorderBrush = Theme.BrushWithAlpha(accentColor, 140);
-                    btn.BorderThickness = new Thickness(1.2);
-                }
-                else
-                {
-                    btn.Background = Theme.BrushWithAlpha(((SolidColorBrush)Theme.CardBg).Color, 220);
-                    btn.BorderBrush = Theme.BorderBrush;
-                    btn.BorderThickness = new Thickness(1);
-                }
-
-                var stack = new StackPanel
-                {
-                    Orientation = Orientation.Vertical,
-                    HorizontalAlignment = HorizontalAlignment.Center
-                };
-                stack.Children.Add(new TextBlock
-                {
-                    Text = zone.ShortTitle(),
-                    FontFamily = Theme.UiFont,
-                    FontSize = 10.5,
-                    FontWeight = isSelected ? FontWeights.Bold : FontWeights.Medium,
-                    Foreground = isSelected ? Brushes.White : Theme.TextPrimary,
-                    HorizontalAlignment = HorizontalAlignment.Center
-                });
-
-                if (rules.Count > 0)
-                {
-                    var first = rules[0];
-                    string modText = first.Modifiers == ModifierSet.None ? "항상" : first.Modifiers.CompactSymbols();
-                    string sub = rules.Count > 1 ? $"{modText} +{rules.Count - 1}" : modText;
-                    stack.Children.Add(new TextBlock
-                    {
-                        Text = sub,
-                        FontFamily = Theme.UiFont,
-                        FontSize = 9,
-                        FontWeight = FontWeights.SemiBold,
-                        Foreground = isSelected ? Theme.BrushWithAlpha(Colors.White, 235) : Theme.AccentBrush,
-                        HorizontalAlignment = HorizontalAlignment.Center,
-                        TextTrimming = TextTrimming.CharacterEllipsis
-                    });
-                }
-
-                btn.Content = stack;
+                ApplyButtonStateStyle(btn, isSelected, isLiveHit, rules.Count > 0, accentColor, greenColor);
+                btn.Content = BuildButtonContent(zone, rules, isSelected);
             }
 
             RenderProportionalZones();
+        }
+
+        private static void ApplyButtonGeometry(Button btn, ScreenZone zone, double cornerW, double cornerH)
+        {
+            if (zone.IsCorner())
+            {
+                btn.Width = cornerW;
+                btn.Height = cornerH;
+            }
+            else if (zone == ScreenZone.TopEdge || zone == ScreenZone.BottomEdge)
+            {
+                btn.Height = UiConstants.MapEdgeHorizontalHeight;
+                btn.Width = double.NaN;
+                btn.HorizontalAlignment = HorizontalAlignment.Stretch;
+            }
+            else
+            {
+                btn.Width = UiConstants.MapEdgeVerticalWidth;
+                btn.Height = double.NaN;
+                btn.VerticalAlignment = VerticalAlignment.Stretch;
+            }
+        }
+
+        private static void ApplyButtonStateStyle(
+            Button btn,
+            bool isSelected,
+            bool isLiveHit,
+            bool hasRules,
+            Color accentColor,
+            Color greenColor)
+        {
+            if (isLiveHit)
+            {
+                btn.Background = Theme.BrushWithAlpha(greenColor, 85);
+                btn.BorderBrush = Theme.GreenBrush;
+                btn.BorderThickness = new Thickness(1.8);
+            }
+            else if (isSelected)
+            {
+                btn.Background = Theme.AccentBrush;
+                btn.BorderBrush = Theme.AccentBrush;
+                btn.BorderThickness = new Thickness(1.8);
+            }
+            else if (hasRules)
+            {
+                btn.Background = Theme.BrushWithAlpha(accentColor, 36);
+                btn.BorderBrush = Theme.BrushWithAlpha(accentColor, 140);
+                btn.BorderThickness = new Thickness(1.2);
+            }
+            else
+            {
+                btn.Background = Theme.BrushWithAlpha(Theme.ColorOf(Theme.CardBg), 220);
+                btn.BorderBrush = Theme.BorderBrush;
+                btn.BorderThickness = new Thickness(1);
+            }
+        }
+
+        private static StackPanel BuildButtonContent(ScreenZone zone, List<ZoneRule> rules, bool isSelected)
+        {
+            var stack = new StackPanel
+            {
+                Orientation = Orientation.Vertical,
+                HorizontalAlignment = HorizontalAlignment.Center
+            };
+            stack.Children.Add(new TextBlock
+            {
+                Text = zone.ShortTitle(),
+                FontFamily = Theme.UiFont,
+                FontSize = 10.5,
+                FontWeight = isSelected ? FontWeights.Bold : FontWeights.Medium,
+                Foreground = isSelected ? Brushes.White : Theme.TextPrimary,
+                HorizontalAlignment = HorizontalAlignment.Center
+            });
+
+            if (rules.Count > 0)
+            {
+                var first = rules[0];
+                string modText = first.Modifiers == ModifierSet.None ? "항상" : first.Modifiers.CompactSymbols();
+                string sub = rules.Count > 1 ? $"{modText} +{rules.Count - 1}" : modText;
+                stack.Children.Add(new TextBlock
+                {
+                    Text = sub,
+                    FontFamily = Theme.UiFont,
+                    FontSize = 9,
+                    FontWeight = FontWeights.SemiBold,
+                    Foreground = isSelected ? Theme.BrushWithAlpha(Colors.White, 235) : Theme.AccentBrush,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    TextTrimming = TextTrimming.CharacterEllipsis
+                });
+            }
+
+            return stack;
         }
 
         private void RenderProportionalZones()
@@ -294,21 +303,16 @@ namespace HotEdgesApp
             _proportionalCanvas.Children.Clear();
             double w = _proportionalCanvas.ActualWidth;
             double h = _proportionalCanvas.ActualHeight;
-            if (w <= 10 || h <= 10) return;
+            if (w <= UiConstants.MinRenderCanvasSize || h <= UiConstants.MinRenderCanvasSize) return;
 
-            var screens = NativeMethods.EnumerateScreens();
-            var primary = screens.FirstOrDefault();
-            double sw = primary != null ? primary.Frame.Width / primary.DpiScale : 1920;
-            double sh = primary != null ? primary.Frame.Height / primary.DpiScale : 1080;
-
+            var (sw, sh) = ScreenGeometry.GetPrimaryLogicalSize(_appState.ScreenProvider);
             var rect = new RectD(0, 0, sw, sh);
             var settings = _appState.Settings;
-            var zoneRects = ScreenGeometry.ZoneRects(rect, settings.CornerSize, settings.EdgeThickness, settings.EdgeLengthRatio, 1.0);
+            var zoneRects = ScreenGeometry.ZoneRects(
+                rect, settings.CornerSize, settings.EdgeThickness, settings.EdgeLengthRatio, GeometryConstants.DefaultDpiScale);
 
             double scaleX = w / sw;
             double scaleY = h / sh;
-            var accentColor = ((SolidColorBrush)Theme.AccentBrush).Color;
-            var tealColor = ((SolidColorBrush)Theme.TealBrush).Color;
 
             foreach (var zone in ScreenZoneExtensions.All)
             {
@@ -319,7 +323,7 @@ namespace HotEdgesApp
                 double zy = zr.MidY * scaleY - zh / 2.0;
 
                 bool isSelected = _appState.SelectedZone == zone;
-                var color = zone.IsCorner() ? accentColor : tealColor;
+                var color = Theme.ColorOf(Theme.ZoneAccentBrush(zone));
 
                 var shape = new Rectangle
                 {

@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Runtime.InteropServices;
 
 namespace HotEdgesCore
@@ -48,42 +47,43 @@ namespace HotEdgesCore
 
         public static readonly IntPtr HOTEDGES_SYNTHETIC_TAG = new IntPtr(0x484F5445);
 
-        public const int VK_LBUTTON = 0x01;
-        public const int VK_RBUTTON = 0x02;
-        public const int VK_MBUTTON = 0x04;
-        public const int VK_SHIFT = 0x10;
-        public const int VK_CONTROL = 0x11;
-        public const int VK_MENU = 0x12;
-        public const int VK_ESCAPE = 0x1B;
-        public const int VK_TAB = 0x09;
-        public const int VK_PRIOR = 0x21;
-        public const int VK_NEXT = 0x22;
-        public const int VK_END = 0x23;
-        public const int VK_HOME = 0x24;
-        public const int VK_LEFT = 0x25;
-        public const int VK_UP = 0x26;
-        public const int VK_RIGHT = 0x27;
-        public const int VK_DOWN = 0x28;
-        public const int VK_SNAPSHOT = 0x2C;
-        public const int VK_INSERT = 0x2D;
-        public const int VK_DELETE = 0x2E;
-        public const int VK_LWIN = 0x5B;
-        public const int VK_RWIN = 0x5C;
-        public const int VK_APPS = 0x5D;
-        public const int VK_DIVIDE = 0x6F;
-        public const int VK_LSHIFT = 0xA0;
-        public const int VK_RSHIFT = 0xA1;
-        public const int VK_LCONTROL = 0xA2;
-        public const int VK_RCONTROL = 0xA3;
-        public const int VK_LMENU = 0xA4;
-        public const int VK_RMENU = 0xA5;
+        // Aliases kept in sync with VirtualKeyCodes for Win32 interop readability.
+        public const int VK_LBUTTON = VirtualKeyCodes.LeftButton;
+        public const int VK_RBUTTON = VirtualKeyCodes.RightButton;
+        public const int VK_MBUTTON = VirtualKeyCodes.MiddleButton;
+        public const int VK_SHIFT = VirtualKeyCodes.Shift;
+        public const int VK_CONTROL = VirtualKeyCodes.Control;
+        public const int VK_MENU = VirtualKeyCodes.Alt;
+        public const int VK_ESCAPE = VirtualKeyCodes.Escape;
+        public const int VK_TAB = VirtualKeyCodes.Tab;
+        public const int VK_PRIOR = VirtualKeyCodes.PageUp;
+        public const int VK_NEXT = VirtualKeyCodes.PageDown;
+        public const int VK_END = VirtualKeyCodes.End;
+        public const int VK_HOME = VirtualKeyCodes.Home;
+        public const int VK_LEFT = VirtualKeyCodes.Left;
+        public const int VK_UP = VirtualKeyCodes.Up;
+        public const int VK_RIGHT = VirtualKeyCodes.Right;
+        public const int VK_DOWN = VirtualKeyCodes.Down;
+        public const int VK_SNAPSHOT = VirtualKeyCodes.PrintScreen;
+        public const int VK_INSERT = VirtualKeyCodes.Insert;
+        public const int VK_DELETE = VirtualKeyCodes.Delete;
+        public const int VK_LWIN = VirtualKeyCodes.LeftWin;
+        public const int VK_RWIN = VirtualKeyCodes.RightWin;
+        public const int VK_APPS = VirtualKeyCodes.Apps;
+        public const int VK_DIVIDE = VirtualKeyCodes.NumPadDivide;
+        public const int VK_LSHIFT = VirtualKeyCodes.LeftShift;
+        public const int VK_RSHIFT = VirtualKeyCodes.RightShift;
+        public const int VK_LCONTROL = VirtualKeyCodes.LeftControl;
+        public const int VK_RCONTROL = VirtualKeyCodes.RightControl;
+        public const int VK_LMENU = VirtualKeyCodes.LeftAlt;
+        public const int VK_RMENU = VirtualKeyCodes.RightAlt;
 
-        public const int VK_VOLUME_MUTE = 0xAD;
-        public const int VK_VOLUME_DOWN = 0xAE;
-        public const int VK_VOLUME_UP = 0xAF;
-        public const int VK_MEDIA_NEXT_TRACK = 0xB0;
-        public const int VK_MEDIA_PREV_TRACK = 0xB1;
-        public const int VK_MEDIA_PLAY_PAUSE = 0xB3;
+        public const int VK_VOLUME_MUTE = VirtualKeyCodes.VolumeMute;
+        public const int VK_VOLUME_DOWN = VirtualKeyCodes.VolumeDown;
+        public const int VK_VOLUME_UP = VirtualKeyCodes.VolumeUp;
+        public const int VK_MEDIA_NEXT_TRACK = VirtualKeyCodes.MediaNextTrack;
+        public const int VK_MEDIA_PREV_TRACK = VirtualKeyCodes.MediaPrevTrack;
+        public const int VK_MEDIA_PLAY_PAUSE = VirtualKeyCodes.MediaPlayPause;
 
         public const int MDT_EFFECTIVE_DPI = 0;
 
@@ -253,60 +253,26 @@ namespace HotEdgesCore
         [DllImport("dwmapi.dll")]
         public static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
 
-        public static List<ScreenDescriptor> EnumerateScreens()
+        public static bool IsKeyDown(int vKey) =>
+            (GetAsyncKeyState(vKey) & PlatformConstants.KeyStatePressedMask) != 0;
+
+        public static char? MapVirtualKeyToChar(int virtualKey)
         {
-            var result = new List<ScreenDescriptor>();
-            int index = 0;
-
-            EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, (IntPtr hMonitor, IntPtr hdcMonitor, ref RECT lprcMonitor, IntPtr dwData) =>
-            {
-                var info = new MONITORINFOEX
-                {
-                    cbSize = (uint)Marshal.SizeOf(typeof(MONITORINFOEX))
-                };
-                if (GetMonitorInfoW(hMonitor, ref info))
-                {
-                    double dpiScale = 1.0;
-                    try
-                    {
-                        if (GetDpiForMonitor(hMonitor, MDT_EFFECTIVE_DPI, out uint dpiX, out _) == 0 && dpiX > 0)
-                        {
-                            dpiScale = dpiX / 96.0;
-                        }
-                    }
-                    catch
-                    {
-                        dpiScale = 1.0;
-                    }
-
-                    string id = string.IsNullOrWhiteSpace(info.szDevice) ? $"screen-{index}" : info.szDevice.TrimEnd('\0');
-                    var frame = new RectD(
-                        info.rcMonitor.left,
-                        info.rcMonitor.top,
-                        info.rcMonitor.right - info.rcMonitor.left,
-                        info.rcMonitor.bottom - info.rcMonitor.top);
-                    result.Add(new ScreenDescriptor(id, frame, dpiScale));
-                }
-                index++;
-                return true;
-            }, IntPtr.Zero);
-
-            return result;
+            uint ch = MapVirtualKeyW((uint)virtualKey, MAPVK_VK_TO_CHAR) & 0xFFFF;
+            return ch > 0 ? (char?)((char)ch) : null;
         }
 
         public static ModifierSet GetCurrentModifiers()
         {
             var mods = ModifierSet.None;
-            if ((GetAsyncKeyState(VK_CONTROL) & 0x8000) != 0) mods |= ModifierSet.Ctrl;
-            if ((GetAsyncKeyState(VK_MENU) & 0x8000) != 0) mods |= ModifierSet.Alt;
-            if ((GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0) mods |= ModifierSet.Shift;
-            if ((GetAsyncKeyState(VK_LWIN) & 0x8000) != 0 || (GetAsyncKeyState(VK_RWIN) & 0x8000) != 0) mods |= ModifierSet.Win;
+            if (IsKeyDown(VK_CONTROL)) mods |= ModifierSet.Ctrl;
+            if (IsKeyDown(VK_MENU)) mods |= ModifierSet.Alt;
+            if (IsKeyDown(VK_SHIFT)) mods |= ModifierSet.Shift;
+            if (IsKeyDown(VK_LWIN) || IsKeyDown(VK_RWIN)) mods |= ModifierSet.Win;
             return mods;
         }
 
         public static bool IsAnyMouseButtonPressed() =>
-            (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0 ||
-            (GetAsyncKeyState(VK_RBUTTON) & 0x8000) != 0 ||
-            (GetAsyncKeyState(VK_MBUTTON) & 0x8000) != 0;
+            IsKeyDown(VK_LBUTTON) || IsKeyDown(VK_RBUTTON) || IsKeyDown(VK_MBUTTON);
     }
 }

@@ -2,7 +2,6 @@ using System;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
-using System.Windows.Media;
 using HotEdgesCore;
 
 namespace HotEdgesApp
@@ -17,12 +16,13 @@ namespace HotEdgesApp
 
         public KeyRecorderButton(KeyShortcut shortcut, Action<KeyShortcut> onChanged)
         {
-            _shortcut = shortcut?.Clone() ?? new KeyShortcut(0x20, ModifierSet.Ctrl, "Space");
+            _shortcut = shortcut?.Clone() ?? KeyShortcut.CreateDefault();
             _onChanged = onChanged;
 
             Cursor = Cursors.Hand;
             MinWidth = 200;
             Focusable = true;
+            BorderThickness = new Thickness(1);
 
             _icon = new TextBlock
             {
@@ -48,20 +48,10 @@ namespace HotEdgesApp
             stack.Children.Add(_label);
             Content = stack;
 
-            var template = new ControlTemplate(typeof(Button));
-            var border = new FrameworkElementFactory(typeof(Border), "RecBorder");
-            border.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(BackgroundProperty));
-            border.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(BorderBrushProperty));
-            border.SetValue(Border.BorderThicknessProperty, new Thickness(1));
-            border.SetValue(Border.CornerRadiusProperty, new CornerRadius(7));
-            border.SetValue(Border.PaddingProperty, new Thickness(12, 6, 12, 6));
-
-            var presenter = new FrameworkElementFactory(typeof(ContentPresenter));
-            presenter.SetValue(HorizontalAlignmentProperty, HorizontalAlignment.Center);
-            presenter.SetValue(VerticalAlignmentProperty, VerticalAlignment.Center);
-            border.AppendChild(presenter);
-            template.VisualTree = border;
-            Template = template;
+            Template = Theme.CreateRoundedButtonTemplate(
+                cornerRadius: 7,
+                padding: new Thickness(12, 6, 12, 6),
+                useBoundPadding: false);
 
             Click += (_, _) =>
             {
@@ -95,19 +85,9 @@ namespace HotEdgesApp
                 return;
             }
 
-            var mods = ModifierSet.None;
-            var kbMods = Keyboard.Modifiers;
-            if (kbMods.HasFlag(ModifierKeys.Control)) mods |= ModifierSet.Ctrl;
-            if (kbMods.HasFlag(ModifierKeys.Alt)) mods |= ModifierSet.Alt;
-            if (kbMods.HasFlag(ModifierKeys.Shift)) mods |= ModifierSet.Shift;
-            if (kbMods.HasFlag(ModifierKeys.Windows) ||
-                (NativeMethods.GetAsyncKeyState(NativeMethods.VK_LWIN) & 0x8000) != 0 ||
-                (NativeMethods.GetAsyncKeyState(NativeMethods.VK_RWIN) & 0x8000) != 0)
-            {
-                mods |= ModifierSet.Win;
-            }
+            var mods = ReadActiveModifiers();
 
-            if (vk == NativeMethods.VK_ESCAPE && mods == ModifierSet.None)
+            if (vk == VirtualKeyCodes.Escape && mods == ModifierSet.None)
             {
                 _isRecording = false;
                 UpdateVisuals();
@@ -119,6 +99,22 @@ namespace HotEdgesApp
             _isRecording = false;
             UpdateVisuals();
             _onChanged?.Invoke(_shortcut.Clone());
+        }
+
+        private static ModifierSet ReadActiveModifiers()
+        {
+            var mods = ModifierSet.None;
+            var kbMods = Keyboard.Modifiers;
+            if (kbMods.HasFlag(ModifierKeys.Control)) mods |= ModifierSet.Ctrl;
+            if (kbMods.HasFlag(ModifierKeys.Alt)) mods |= ModifierSet.Alt;
+            if (kbMods.HasFlag(ModifierKeys.Shift)) mods |= ModifierSet.Shift;
+            if (kbMods.HasFlag(ModifierKeys.Windows) ||
+                NativeMethods.IsKeyDown(NativeMethods.VK_LWIN) ||
+                NativeMethods.IsKeyDown(NativeMethods.VK_RWIN))
+            {
+                mods |= ModifierSet.Win;
+            }
+            return mods;
         }
 
         private void UpdateVisuals()

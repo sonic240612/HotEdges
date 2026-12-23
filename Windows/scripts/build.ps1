@@ -41,8 +41,8 @@ $fxDir = "C:\Windows\Microsoft.NET\Framework64\v4.0.30319"
 $wpfDir = Join-Path $fxDir "WPF"
 
 $sources = @(
-    Get-ChildItem -Path (Join-Path $rootDir "src\HotEdgesCore") -Filter "*.cs" | ForEach-Object { $_.FullName }
-    Get-ChildItem -Path (Join-Path $rootDir "src\HotEdgesApp") -Filter "*.cs" | ForEach-Object { $_.FullName }
+    Get-ChildItem -Path (Join-Path $rootDir "src\HotEdgesCore") -Filter "*.cs" -Recurse | ForEach-Object { $_.FullName }
+    Get-ChildItem -Path (Join-Path $rootDir "src\HotEdgesApp") -Filter "*.cs" -Recurse | ForEach-Object { $_.FullName }
 )
 
 $argsList = @(

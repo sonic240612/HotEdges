@@ -11,12 +11,15 @@ using Microsoft.Win32;
 
 namespace HotEdgesApp
 {
-    public sealed class HotEdgesMonitor
+    public sealed class HotEdgesMonitor : IPointerMonitor
     {
         private readonly Dispatcher _dispatcher;
+        private readonly IScreenProvider _screenProvider;
+        private readonly IInputStateReader _inputReader;
+
         private ZoneTriggerEngine _engine;
         private AppSettings _currentSettings = new AppSettings();
-        private List<ScreenDescriptor> _cachedScreens = new List<ScreenDescriptor>();
+        private IReadOnlyList<ScreenDescriptor> _cachedScreens = Array.Empty<ScreenDescriptor>();
 
         private IntPtr _mouseHook = IntPtr.Zero;
         private IntPtr _keyboardHook = IntPtr.Zero;
@@ -31,9 +34,13 @@ namespace HotEdgesApp
         public event Action<ZoneRule, ZoneHit> RuleTriggered;
         public event Action<ZoneHit> ActiveHitChanged;
 
-        public HotEdgesMonitor()
+        public HotEdgesMonitor(
+            IScreenProvider screenProvider = null,
+            IInputStateReader inputReader = null)
         {
             _dispatcher = Application.Current?.Dispatcher ?? Dispatcher.CurrentDispatcher;
+            _screenProvider = screenProvider ?? Win32ScreenProvider.Instance;
+            _inputReader = inputReader ?? Win32InputStateReader.Instance;
         }
 
         public void Start(AppSettings settings)
@@ -56,10 +63,7 @@ namespace HotEdgesApp
             _currentSettings = settings?.Clone() ?? new AppSettings();
             if (!_currentSettings.IsEnabled)
             {
-                _engine?.Reset();
-                _lastObservedPoint = null;
-                _lastObservedModifiers = null;
-                ActiveHitChanged?.Invoke(null);
+                ResetStateAndNotify();
             }
             SyncFallbackTimer();
         }
@@ -72,15 +76,20 @@ namespace HotEdgesApp
             _engine = null;
         }
 
+        private void ResetStateAndNotify()
+        {
+            _engine?.Reset();
+            _lastObservedPoint = null;
+            _lastObservedModifiers = null;
+            ActiveHitChanged?.Invoke(null);
+        }
+
         private void OnDisplaySettingsChanged(object sender, EventArgs e)
         {
             _dispatcher.BeginInvoke(new Action(() =>
             {
                 RefreshScreens();
-                _engine?.Reset();
-                _lastObservedPoint = null;
-                _lastObservedModifiers = null;
-                ActiveHitChanged?.Invoke(null);
+                ResetStateAndNotify();
             }));
         }
 
@@ -132,7 +141,7 @@ namespace HotEdgesApp
             {
                 _fallbackTimer = new DispatcherTimer(DispatcherPriority.Background, _dispatcher)
                 {
-                    Interval = TimeSpan.FromMilliseconds(20)
+                    Interval = TimeSpan.FromMilliseconds(UiConstants.FallbackPollIntervalMs)
                 };
                 _fallbackTimer.Tick += (_, _) => ProcessIfPointerChanged();
                 _fallbackTimer.Start();
@@ -189,14 +198,13 @@ namespace HotEdgesApp
 
         private void RefreshScreens()
         {
-            _cachedScreens = NativeMethods.EnumerateScreens();
+            _cachedScreens = _screenProvider.GetScreens();
         }
 
         private void ProcessIfPointerChanged()
         {
-            if (!NativeMethods.GetCursorPos(out var pt)) return;
-            var point = new PointD(pt.x, pt.y);
-            var modifiers = NativeMethods.GetCurrentModifiers();
+            if (!_inputReader.TryGetCursorPosition(out var point)) return;
+            var modifiers = _inputReader.GetCurrentModifiers();
             if (_lastObservedPoint.HasValue &&
                 _lastObservedPoint.Value == point &&
                 _lastObservedModifiers.HasValue &&
@@ -209,8 +217,8 @@ namespace HotEdgesApp
 
         private void ProcessCurrentPointerState()
         {
-            if (!NativeMethods.GetCursorPos(out var pt)) return;
-            ProcessCurrentPointerState(new PointD(pt.x, pt.y), NativeMethods.GetCurrentModifiers());
+            if (!_inputReader.TryGetCursorPosition(out var point)) return;
+            ProcessCurrentPointerState(point, _inputReader.GetCurrentModifiers());
         }
 
         private void ProcessCurrentPointerState(PointD point, ModifierSet modifiers)
@@ -219,7 +227,7 @@ namespace HotEdgesApp
             _lastObservedModifiers = modifiers;
 
             // Ignore while mouse buttons are held (prevents interfering with window drag/snap).
-            if (NativeMethods.IsAnyMouseButtonPressed())
+            if (_inputReader.IsAnyMouseButtonPressed())
             {
                 _engine?.Reset();
                 ActiveHitChanged?.Invoke(null);

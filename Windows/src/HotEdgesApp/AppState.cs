@@ -12,11 +12,14 @@ namespace HotEdgesApp
 {
     public sealed class AppState
     {
-        private readonly ConfigStore _store;
-        private readonly HotEdgesMonitor _monitor;
-        private readonly ToastWindow _toast;
-        private readonly ZoneOverlayManager _overlayManager;
+        private readonly IConfigStore _store;
+        private readonly IActionExecutor _actionExecutor;
+        private readonly ILaunchAtLoginService _launchAtLoginService;
+        private readonly IPointerMonitor _monitor;
+        private readonly IToastPresenter _toast;
+        private readonly IZoneOverlayPresenter _overlayPresenter;
 
+        public IScreenProvider ScreenProvider { get; }
         public AppSettings Settings { get; private set; }
         public ScreenZone SelectedZone { get; private set; } = ScreenZone.TopEdge;
         public ZoneHit ActiveHit { get; private set; }
@@ -32,15 +35,26 @@ namespace HotEdgesApp
         public event Action OverlayVisibilityChanged;
         public event Action OpenSettingsRequested;
 
-        public AppState(ConfigStore store = null)
+        public AppState(
+            IConfigStore store = null,
+            IActionExecutor actionExecutor = null,
+            ILaunchAtLoginService launchAtLoginService = null,
+            IScreenProvider screenProvider = null,
+            IPointerMonitor monitor = null,
+            IToastPresenter toast = null,
+            IZoneOverlayPresenter overlayPresenter = null)
         {
             _store = store ?? new ConfigStore();
-            Settings = _store.Load();
-            Settings.LaunchAtLogin = ActionExecutor.IsLaunchAtLoginEnabled();
-            _toast = new ToastWindow();
-            _overlayManager = new ZoneOverlayManager();
+            _actionExecutor = actionExecutor ?? new ActionExecutor();
+            _launchAtLoginService = launchAtLoginService ?? WindowsLaunchAtLoginService.Instance;
+            ScreenProvider = screenProvider ?? Win32ScreenProvider.Instance;
+            _toast = toast ?? new ToastWindow(ScreenProvider);
+            _overlayPresenter = overlayPresenter ?? new ZoneOverlayManager(ScreenProvider);
+            _monitor = monitor ?? new HotEdgesMonitor(ScreenProvider);
 
-            _monitor = new HotEdgesMonitor();
+            Settings = _store.Load();
+            Settings.LaunchAtLogin = _launchAtLoginService.IsEnabled();
+
             _monitor.RuleTriggered += (rule, _) => ExecuteRule(rule);
             _monitor.ActiveHitChanged += hit =>
             {
@@ -90,13 +104,12 @@ namespace HotEdgesApp
                 string exePath = Assembly.GetEntryAssembly()?.Location ?? Process.GetCurrentProcess().MainModule?.FileName;
                 if (!string.IsNullOrEmpty(exePath))
                 {
-                    ActionExecutor.SetLaunchAtLogin(enabled, exePath);
+                    _launchAtLoginService.SetEnabled(enabled, exePath);
                 }
             }
             catch (Exception ex)
             {
-                LastActionStatus = $"로그인 시 자동 실행 설정 실패: {ex.Message}";
-                StatusChanged?.Invoke();
+                SetStatus($"로그인 시 자동 실행 설정 실패: {ex.Message}");
             }
             OnSettingsMutated();
         }
@@ -148,7 +161,7 @@ namespace HotEdgesApp
 
         public void UpdateZoneOverlay()
         {
-            _overlayManager.Update(ShowZoneOverlayOnScreen, Settings);
+            _overlayPresenter.Update(ShowZoneOverlayOnScreen, Settings);
         }
 
         public void OpenConfigInExplorer()
@@ -157,12 +170,7 @@ namespace HotEdgesApp
             {
                 if (File.Exists(ConfigFilePath))
                 {
-                    Process.Start(new ProcessStartInfo
-                    {
-                        FileName = "explorer.exe",
-                        Arguments = $"/select,\"{ConfigFilePath}\"",
-                        UseShellExecute = true
-                    });
+                    ShellLauncher.StartShellExecute(PlatformConstants.ExplorerExecutable, $"/select,\"{ConfigFilePath}\"");
                 }
                 else
                 {
@@ -170,25 +178,20 @@ namespace HotEdgesApp
                     if (!string.IsNullOrEmpty(dir))
                     {
                         Directory.CreateDirectory(dir);
-                        Process.Start(new ProcessStartInfo
-                        {
-                            FileName = dir,
-                            UseShellExecute = true
-                        });
+                        ShellLauncher.StartShellExecute(dir);
                     }
                 }
             }
             catch (Exception ex)
             {
-                LastActionStatus = $"탐색기 열기 실패: {ex.Message}";
-                StatusChanged?.Invoke();
+                SetStatus($"탐색기 열기 실패: {ex.Message}");
             }
         }
 
         public void Shutdown()
         {
             _monitor.Stop();
-            _overlayManager.HideAll();
+            _overlayPresenter.HideAll();
             _toast.CloseSafe();
         }
 
@@ -208,9 +211,14 @@ namespace HotEdgesApp
             }
             catch (Exception ex)
             {
-                LastActionStatus = $"설정 저장 실패: {ex.Message}";
-                StatusChanged?.Invoke();
+                SetStatus($"설정 저장 실패: {ex.Message}");
             }
+        }
+
+        private void SetStatus(string status)
+        {
+            LastActionStatus = status;
+            StatusChanged?.Invoke();
         }
 
         private void ExecuteRule(ZoneRule rule)
@@ -221,13 +229,12 @@ namespace HotEdgesApp
 
             _ = Task.Run(async () =>
             {
-                var result = await ActionExecutor.ExecuteAsync(rule.Action).ConfigureAwait(false);
+                var result = await _actionExecutor.ExecuteAsync(rule.Action).ConfigureAwait(false);
                 Application.Current?.Dispatcher?.BeginInvoke(new Action(() =>
                 {
                     if (result.Success)
                     {
-                        LastActionStatus = $"{zoneLabel} → {rule.DisplayLabel}";
-                        StatusChanged?.Invoke();
+                        SetStatus($"{zoneLabel} → {rule.DisplayLabel}");
                         if (Settings.ShowToastFeedback)
                         {
                             _toast.ShowToast(
@@ -240,8 +247,7 @@ namespace HotEdgesApp
                     else
                     {
                         string errMsg = string.IsNullOrWhiteSpace(result.Message) ? "실행 실패" : result.Message;
-                        LastActionStatus = $"오류: {errMsg}";
-                        StatusChanged?.Invoke();
+                        SetStatus($"오류: {errMsg}");
                         if (Settings.ShowToastFeedback)
                         {
                             _toast.ShowToast("실행 오류", errMsg, "⚠", isError: true);

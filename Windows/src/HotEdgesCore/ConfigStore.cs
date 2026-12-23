@@ -6,7 +6,7 @@ using System.Text;
 
 namespace HotEdgesCore
 {
-    public sealed class ConfigStore
+    public sealed class ConfigStore : IConfigStore
     {
         public string ConfigPath { get; }
 
@@ -23,7 +23,7 @@ namespace HotEdgesCore
                 {
                     appData = Path.GetTempPath();
                 }
-                ConfigPath = Path.Combine(appData, "HotEdges", "config.json");
+                ConfigPath = Path.Combine(appData, AppDefaults.ConfigFolderName, AppDefaults.ConfigFileName);
             }
         }
 
@@ -66,7 +66,7 @@ namespace HotEdgesCore
             using (var ms = new MemoryStream())
             {
                 using (var writer = JsonReaderWriterFactory.CreateJsonWriter(
-                    ms, Encoding.UTF8, ownsStream: false, indent: true, indentChars: "  "))
+                    ms, Encoding.UTF8, ownsStream: false, indent: true, indentChars: AppDefaults.ConfigIndentChars))
                 {
                     var serializer = new DataContractJsonSerializer(typeof(AppSettings));
                     serializer.WriteObject(writer, settings);
@@ -75,23 +75,28 @@ namespace HotEdgesCore
                 jsonBytes = ms.ToArray();
             }
 
-            string tempPath = ConfigPath + ".tmp." + Guid.NewGuid().ToString("N");
-            File.WriteAllBytes(tempPath, jsonBytes);
-            if (File.Exists(ConfigPath))
+            WriteAtomically(ConfigPath, jsonBytes);
+        }
+
+        private static void WriteAtomically(string path, byte[] bytes)
+        {
+            string tempPath = path + ".tmp." + Guid.NewGuid().ToString("N");
+            File.WriteAllBytes(tempPath, bytes);
+            if (File.Exists(path))
             {
                 try
                 {
-                    File.Replace(tempPath, ConfigPath, null);
+                    File.Replace(tempPath, path, null);
                 }
                 catch
                 {
-                    File.Copy(tempPath, ConfigPath, overwrite: true);
+                    File.Copy(tempPath, path, overwrite: true);
                     try { File.Delete(tempPath); } catch { }
                 }
             }
             else
             {
-                File.Move(tempPath, ConfigPath);
+                File.Move(tempPath, path);
             }
         }
 
