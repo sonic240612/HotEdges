@@ -15,13 +15,15 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         guard let appState else { return }
 
         if window == nil {
-            let rootView = SettingsView().environmentObject(appState)
+            let rootView = SettingsView()
+                .environmentObject(appState)
+                .environmentObject(appState.runtimeState)
             let hosting = NSHostingController(rootView: rootView)
             let win = NSWindow(contentViewController: hosting)
             win.title = "HotEdges 설정"
             win.styleMask = [.titled, .closable, .miniaturizable, .resizable]
-            win.setContentSize(NSSize(width: 900, height: 670))
-            win.minSize = NSSize(width: 840, height: 580)
+            win.setContentSize(UIConstants.Window.settingsDefaultSize)
+            win.minSize = UIConstants.Window.settingsMinSize
             win.center()
             win.isReleasedWhenClosed = false
             win.delegate = self

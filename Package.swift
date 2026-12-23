@@ -8,6 +8,14 @@ let package = Package(
     ],
     products: [
         .library(
+            name: "HotEdgesDomain",
+            targets: ["HotEdgesDomain"]
+        ),
+        .library(
+            name: "HotEdgesPlatform",
+            targets: ["HotEdgesPlatform"]
+        ),
+        .library(
             name: "HotEdgesCore",
             targets: ["HotEdgesCore"]
         ),
@@ -18,16 +26,24 @@ let package = Package(
     ],
     targets: [
         .target(
-            name: "HotEdgesCore",
+            name: "HotEdgesDomain",
             dependencies: []
+        ),
+        .target(
+            name: "HotEdgesPlatform",
+            dependencies: ["HotEdgesDomain"]
+        ),
+        .target(
+            name: "HotEdgesCore",
+            dependencies: ["HotEdgesDomain", "HotEdgesPlatform"]
         ),
         .executableTarget(
             name: "HotEdgesApp",
-            dependencies: ["HotEdgesCore"]
+            dependencies: ["HotEdgesDomain", "HotEdgesPlatform"]
         ),
         .testTarget(
             name: "HotEdgesCoreTests",
-            dependencies: ["HotEdgesCore"]
+            dependencies: ["HotEdgesDomain", "HotEdgesPlatform", "HotEdgesCore"]
         )
     ]
 )

@@ -1,5 +1,5 @@
 import AppKit
-import HotEdgesCore
+import HotEdgesDomain
 import SwiftUI
 
 private struct ScreenOverlayCanvas: View {
@@ -29,15 +29,10 @@ private struct ScreenOverlayCanvas: View {
                         )
 
                     if !isSuppressed {
-                        // Convert AppKit coords (+Y up) inside screen.frame to SwiftUI top-left coords (+Y down).
-                        let localX = appKitRect.minX - screen.frame.minX
-                        let localY = screen.frame.maxY - appKitRect.maxY
+                        let center = ZoneCoordinateMapper.swiftUICenter(of: appKitRect, in: screen.frame)
 
                         zoneOverlayShape(zone: zone, width: appKitRect.width, height: appKitRect.height)
-                            .position(
-                                x: localX + appKitRect.width / 2,
-                                y: localY + appKitRect.height / 2
-                            )
+                            .position(center)
 
                         if zone.isCorner {
                             Text("\(Int(appKitRect.width))pt")
@@ -46,10 +41,7 @@ private struct ScreenOverlayCanvas: View {
                                 .padding(.horizontal, 4)
                                 .padding(.vertical, 2)
                                 .background(Color.black.opacity(0.45), in: Capsule())
-                                .position(
-                                    x: localX + appKitRect.width / 2,
-                                    y: localY + appKitRect.height / 2
-                                )
+                                .position(center)
                         }
                     }
                 }
@@ -61,8 +53,9 @@ private struct ScreenOverlayCanvas: View {
     @ViewBuilder
     private func zoneOverlayShape(zone: ScreenZone, width: CGFloat, height: CGFloat) -> some View {
         let color: Color = zone.isCorner ? .accentColor : .teal
-        let visibleWidth = zone.isEdge && (zone == .leftEdge || zone == .rightEdge) ? max(width, 6) : width
-        let visibleHeight = zone.isEdge && (zone == .topEdge || zone == .bottomEdge) ? max(height, 6) : height
+        let minEdge = UIConstants.Layout.overlayMinEdgeThickness
+        let visibleWidth = zone.isEdge && (zone == .leftEdge || zone == .rightEdge) ? max(width, minEdge) : width
+        let visibleHeight = zone.isEdge && (zone == .topEdge || zone == .bottomEdge) ? max(height, minEdge) : height
 
         Rectangle()
             .fill(color.opacity(0.42))
@@ -75,8 +68,18 @@ private struct ScreenOverlayCanvas: View {
 }
 
 @MainActor
-final class ZoneOverlayWindowController {
-    private var windows: [NSWindow] = []
+final class ZoneOverlayWindowController: ZoneOverlayPresenting {
+    private struct PanelEntry {
+        let panel: NSPanel
+        let hostingView: NSHostingView<ScreenOverlayCanvas>
+    }
+
+    private let screenProvider: ScreenProviding
+    private var entriesByScreenID: [String: PanelEntry] = [:]
+
+    init(screenProvider: ScreenProviding = MacScreenProvider()) {
+        self.screenProvider = screenProvider
+    }
 
     func update(visible: Bool, settings: AppSettings) {
         guard visible else {
@@ -84,48 +87,49 @@ final class ZoneOverlayWindowController {
             return
         }
 
-        let nsScreens = NSScreen.screens
-        let descriptors: [ScreenDescriptor] = nsScreens.enumerated().map { idx, screen in
-            let num = (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.stringValue
-            return ScreenDescriptor(id: num ?? "screen-\(idx)", frame: screen.frame)
+        let descriptors = screenProvider.screens()
+        let activeIDs = Set(descriptors.map(\.id))
+
+        // Remove panels for disconnected displays only.
+        for (id, entry) in entriesByScreenID where !activeIDs.contains(id) {
+            entry.panel.orderOut(nil)
+            entriesByScreenID.removeValue(forKey: id)
         }
 
-        // Rebuild windows cleanly to match current display layout.
-        hideAll()
-
-        for (index, nsScreen) in nsScreens.enumerated() {
-            let descriptor = descriptors[index]
+        // Reuse existing NSPanel + NSHostingView per display ID, updating rootView in place.
+        for descriptor in descriptors {
             let rootView = ScreenOverlayCanvas(
                 screen: descriptor,
                 allScreens: descriptors,
                 settings: settings
             )
-            let hosting = NSHostingView(rootView: rootView)
-            hosting.frame = NSRect(origin: .zero, size: nsScreen.frame.size)
 
-            let panel = NSPanel(
-                contentRect: nsScreen.frame,
-                styleMask: [.borderless, .nonactivatingPanel],
-                backing: .buffered,
-                defer: false
-            )
-            panel.isOpaque = false
-            panel.backgroundColor = .clear
-            panel.hasShadow = false
-            panel.ignoresMouseEvents = true
-            panel.level = .statusBar
-            panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
-            panel.contentView = hosting
-            panel.setFrame(nsScreen.frame, display: true)
-            panel.orderFrontRegardless()
-            windows.append(panel)
+            if let existing = entriesByScreenID[descriptor.id] {
+                existing.hostingView.rootView = rootView
+                if existing.panel.frame != descriptor.frame {
+                    existing.hostingView.frame = NSRect(origin: .zero, size: descriptor.frame.size)
+                    existing.panel.setFrame(descriptor.frame, display: true)
+                }
+                if !existing.panel.isVisible {
+                    existing.panel.orderFrontRegardless()
+                }
+            } else {
+                let hosting = NSHostingView(rootView: rootView)
+                hosting.frame = NSRect(origin: .zero, size: descriptor.frame.size)
+
+                let panel = FloatingPanelFactory.makeOverlayPanel(contentRect: descriptor.frame)
+                panel.contentView = hosting
+                panel.setFrame(descriptor.frame, display: true)
+                panel.orderFrontRegardless()
+                entriesByScreenID[descriptor.id] = PanelEntry(panel: panel, hostingView: hosting)
+            }
         }
     }
 
     func hideAll() {
-        for win in windows {
-            win.orderOut(nil)
+        for entry in entriesByScreenID.values {
+            entry.panel.orderOut(nil)
         }
-        windows.removeAll()
+        entriesByScreenID.removeAll()
     }
 }

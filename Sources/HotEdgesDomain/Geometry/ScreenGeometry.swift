@@ -1,47 +1,26 @@
 import CoreGraphics
 import Foundation
 
-public struct ScreenDescriptor: Equatable, Sendable {
-    public let id: String
-    public let frame: CGRect
-
-    public init(id: String, frame: CGRect) {
-        self.id = id
-        self.frame = frame
-    }
-}
-
-public struct ZoneHit: Equatable, Sendable {
-    public let screenID: String
-    public let zone: ScreenZone
-
-    public init(screenID: String, zone: ScreenZone) {
-        self.screenID = screenID
-        self.zone = zone
-    }
-}
-
-public struct ScreenZoneMetrics: Equatable, Sendable {
-    public let effectiveCorner: Double
-    public let effectiveEdge: Double
-    public let halfSpanX: Double
-    public let halfSpanY: Double
-    public let horizontalEdgeLength: Double
-    public let verticalEdgeLength: Double
-    public let horizontalDeadzone: Double
-    public let verticalDeadzone: Double
-}
-
 public enum ScreenGeometry {
     public static func metrics(
         for frame: CGRect,
         cornerSize: Double,
         edgeThickness: Double,
-        edgeLengthRatio: Double = 0.45
+        edgeLengthRatio: Double = AppDefaults.edgeLengthRatio
     ) -> ScreenZoneMetrics {
-        let effectiveCorner = max(4.0, min(cornerSize, frame.width / 3.0, frame.height / 3.0))
-        let effectiveEdge = max(1.0, min(edgeThickness, effectiveCorner))
-        let clampedRatio = max(0.10, min(edgeLengthRatio, 0.95))
+        let effectiveCorner = max(
+            GeometryConstants.minCornerSize,
+            min(
+                cornerSize,
+                frame.width / GeometryConstants.maxCornerScreenDivisor,
+                frame.height / GeometryConstants.maxCornerScreenDivisor
+            )
+        )
+        let effectiveEdge = max(GeometryConstants.minEdgeThickness, min(edgeThickness, effectiveCorner))
+        let clampedRatio = max(
+            GeometryConstants.minEdgeLengthRatio,
+            min(edgeLengthRatio, GeometryConstants.maxEdgeLengthRatio)
+        )
 
         let availableWidth = max(0.0, frame.width - 2.0 * effectiveCorner)
         let halfSpanX = min(availableWidth / 2.0, (frame.width * clampedRatio) / 2.0)
@@ -66,7 +45,7 @@ public enum ScreenGeometry {
         for frame: CGRect,
         cornerSize: Double,
         edgeThickness: Double,
-        edgeLengthRatio: Double = 0.45
+        edgeLengthRatio: Double = AppDefaults.edgeLengthRatio
     ) -> [ScreenZone: CGRect] {
         let m = metrics(
             for: frame,
@@ -96,14 +75,91 @@ public enum ScreenGeometry {
         screens: [ScreenDescriptor],
         cornerSize: Double,
         edgeThickness: Double,
-        edgeLengthRatio: Double = 0.45,
+        edgeLengthRatio: Double = AppDefaults.edgeLengthRatio,
         ignoreSharedMonitorEdges: Bool
     ) -> ZoneHit? {
         guard let screen = screenContaining(point: point, in: screens) else {
             return nil
         }
 
-        let frame = screen.frame
+        guard let zone = detectZone(
+            point: point,
+            in: screen.frame,
+            cornerSize: cornerSize,
+            edgeThickness: edgeThickness,
+            edgeLengthRatio: edgeLengthRatio
+        ) else {
+            return nil
+        }
+
+        if ignoreSharedMonitorEdges && isSharedBoundary(
+            point: point,
+            zone: zone,
+            currentScreen: screen,
+            allScreens: screens
+        ) {
+            return nil
+        }
+
+        return ZoneHit(screenID: screen.id, zone: zone)
+    }
+
+    /// Finds the screen containing `point`, preferring standard half-open bounds `[min, max)`
+    /// and falling back to inclusive bounds `[min, max]` for outermost display boundaries.
+    public static func screenContaining(point: CGPoint, in screens: [ScreenDescriptor]) -> ScreenDescriptor? {
+        if let exact = screens.first(where: {
+            point.x >= $0.frame.minX && point.x < $0.frame.maxX &&
+            point.y >= $0.frame.minY && point.y < $0.frame.maxY
+        }) {
+            return exact
+        }
+
+        let tol = GeometryConstants.screenBoundaryTolerance
+        return screens.first(where: {
+            point.x >= $0.frame.minX - tol && point.x <= $0.frame.maxX + tol &&
+            point.y >= $0.frame.minY - tol && point.y <= $0.frame.maxY + tol
+        })
+    }
+
+    /// Checks whether moving outward across the triggered edge/corner at `point`
+    /// lands inside another connected display.
+    public static func isSharedBoundary(
+        point: CGPoint,
+        zone: ScreenZone,
+        currentScreen: ScreenDescriptor,
+        allScreens: [ScreenDescriptor]
+    ) -> Bool {
+        let otherScreens = allScreens.filter { $0.id != currentScreen.id }
+        guard !otherScreens.isEmpty else { return false }
+
+        let probes = outwardProbePoints(for: zone, point: point, in: currentScreen.frame)
+        return probes.contains { probe in
+            otherScreens.contains { other in
+                other.frame.contains(probe)
+            }
+        }
+    }
+
+    /// Returns the first enabled rule matching `zone` and exact `modifiers`.
+    public static func matchingRule(
+        for zone: ScreenZone,
+        modifiers: ModifierSet,
+        in rules: [ZoneRule]
+    ) -> ZoneRule? {
+        rules.first { rule in
+            rule.isEnabled && rule.zone == zone && rule.modifiers == modifiers
+        }
+    }
+
+    // MARK: - Private Helpers
+
+    private static func detectZone(
+        point: CGPoint,
+        in frame: CGRect,
+        cornerSize: Double,
+        edgeThickness: Double,
+        edgeLengthRatio: Double
+    ) -> ScreenZone? {
         let m = metrics(
             for: frame,
             cornerSize: cornerSize,
@@ -133,124 +189,57 @@ public enum ScreenGeometry {
             !inTopCornerBand &&
             !inBottomCornerBand
 
-        let detectedZone: ScreenZone?
-
         // Check corners first (cornerSize x cornerSize squares) so corners and edges are mutually exclusive.
-        if inLeftCornerBand && inTopCornerBand {
-            detectedZone = .topLeft
-        } else if inRightCornerBand && inTopCornerBand {
-            detectedZone = .topRight
-        } else if inLeftCornerBand && inBottomCornerBand {
-            detectedZone = .bottomLeft
-        } else if inRightCornerBand && inBottomCornerBand {
-            detectedZone = .bottomRight
-        } else if nearTop && inHorizontalEdgeSpan {
-            detectedZone = .topEdge
-        } else if nearBottom && inHorizontalEdgeSpan {
-            detectedZone = .bottomEdge
-        } else if nearLeft && inVerticalEdgeSpan {
-            detectedZone = .leftEdge
-        } else if nearRight && inVerticalEdgeSpan {
-            detectedZone = .rightEdge
-        } else {
-            detectedZone = nil
-        }
-
-        guard let zone = detectedZone else {
-            return nil
-        }
-
-        if ignoreSharedMonitorEdges && isSharedBoundary(
-            point: point,
-            zone: zone,
-            currentScreen: screen,
-            allScreens: screens
-        ) {
-            return nil
-        }
-
-        return ZoneHit(screenID: screen.id, zone: zone)
+        if inLeftCornerBand && inTopCornerBand { return .topLeft }
+        if inRightCornerBand && inTopCornerBand { return .topRight }
+        if inLeftCornerBand && inBottomCornerBand { return .bottomLeft }
+        if inRightCornerBand && inBottomCornerBand { return .bottomRight }
+        if nearTop && inHorizontalEdgeSpan { return .topEdge }
+        if nearBottom && inHorizontalEdgeSpan { return .bottomEdge }
+        if nearLeft && inVerticalEdgeSpan { return .leftEdge }
+        if nearRight && inVerticalEdgeSpan { return .rightEdge }
+        return nil
     }
 
-    /// Finds the screen containing `point`, preferring standard half-open bounds `[min, max)`
-    /// and falling back to inclusive bounds `[min, max]` for outermost display boundaries.
-    public static func screenContaining(point: CGPoint, in screens: [ScreenDescriptor]) -> ScreenDescriptor? {
-        if let exact = screens.first(where: {
-            point.x >= $0.frame.minX && point.x < $0.frame.maxX &&
-            point.y >= $0.frame.minY && point.y < $0.frame.maxY
-        }) {
-            return exact
-        }
-
-        return screens.first(where: {
-            point.x >= $0.frame.minX - 0.5 && point.x <= $0.frame.maxX + 0.5 &&
-            point.y >= $0.frame.minY - 0.5 && point.y <= $0.frame.maxY + 0.5
-        })
-    }
-
-    /// Checks whether moving 3pt outward across the triggered edge/corner at `point`
-    /// lands inside another connected display.
-    public static func isSharedBoundary(
+    private static func outwardProbePoints(
+        for zone: ScreenZone,
         point: CGPoint,
-        zone: ScreenZone,
-        currentScreen: ScreenDescriptor,
-        allScreens: [ScreenDescriptor]
-    ) -> Bool {
-        let otherScreens = allScreens.filter { $0.id != currentScreen.id }
-        guard !otherScreens.isEmpty else { return false }
+        in frame: CGRect
+    ) -> [CGPoint] {
+        let probeOffset = GeometryConstants.sharedBoundaryProbeOffset
+        let margin = GeometryConstants.sharedBoundaryClampMargin
+        let clampedX = min(max(point.x, frame.minX + margin), frame.maxX - margin)
+        let clampedY = min(max(point.y, frame.minY + margin), frame.maxY - margin)
 
-        let frame = currentScreen.frame
-        let probeOffset: CGFloat = 3.0
-        let clampedX = min(max(point.x, frame.minX + 1), frame.maxX - 1)
-        let clampedY = min(max(point.y, frame.minY + 1), frame.maxY - 1)
-
-        let probes: [CGPoint]
         switch zone {
         case .leftEdge:
-            probes = [CGPoint(x: frame.minX - probeOffset, y: clampedY)]
+            return [CGPoint(x: frame.minX - probeOffset, y: clampedY)]
         case .rightEdge:
-            probes = [CGPoint(x: frame.maxX + probeOffset, y: clampedY)]
+            return [CGPoint(x: frame.maxX + probeOffset, y: clampedY)]
         case .topEdge:
-            probes = [CGPoint(x: clampedX, y: frame.maxY + probeOffset)]
+            return [CGPoint(x: clampedX, y: frame.maxY + probeOffset)]
         case .bottomEdge:
-            probes = [CGPoint(x: clampedX, y: frame.minY - probeOffset)]
+            return [CGPoint(x: clampedX, y: frame.minY - probeOffset)]
         case .topLeft:
-            probes = [
+            return [
                 CGPoint(x: frame.minX - probeOffset, y: clampedY),
                 CGPoint(x: clampedX, y: frame.maxY + probeOffset)
             ]
         case .topRight:
-            probes = [
+            return [
                 CGPoint(x: frame.maxX + probeOffset, y: clampedY),
                 CGPoint(x: clampedX, y: frame.maxY + probeOffset)
             ]
         case .bottomLeft:
-            probes = [
+            return [
                 CGPoint(x: frame.minX - probeOffset, y: clampedY),
                 CGPoint(x: clampedX, y: frame.minY - probeOffset)
             ]
         case .bottomRight:
-            probes = [
+            return [
                 CGPoint(x: frame.maxX + probeOffset, y: clampedY),
                 CGPoint(x: clampedX, y: frame.minY - probeOffset)
             ]
-        }
-
-        return probes.contains { probe in
-            otherScreens.contains { other in
-                other.frame.contains(probe)
-            }
-        }
-    }
-
-    /// Returns the first enabled rule matching `zone` and exact `modifiers`.
-    public static func matchingRule(
-        for zone: ScreenZone,
-        modifiers: ModifierSet,
-        in rules: [ZoneRule]
-    ) -> ZoneRule? {
-        rules.first { rule in
-            rule.isEnabled && rule.zone == zone && rule.modifiers == modifiers
         }
     }
 }

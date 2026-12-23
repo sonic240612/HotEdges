@@ -1,16 +1,12 @@
 import AppKit
-import HotEdgesCore
+import HotEdgesDomain
 import SwiftUI
 
 struct ZoneGeometryPreviewView: View {
     @EnvironmentObject private var appState: AppState
 
-    private var primaryScreenSize: CGSize {
-        NSScreen.main?.frame.size ?? NSScreen.screens.first?.frame.size ?? CGSize(width: 1440, height: 900)
-    }
-
     var body: some View {
-        let screenSize = primaryScreenSize
+        let screenSize = appState.primaryScreenSize
         let screenRect = CGRect(origin: .zero, size: screenSize)
         let settings = appState.settings
         let metrics = ScreenGeometry.metrics(
@@ -70,11 +66,12 @@ struct ZoneGeometryPreviewView: View {
                         if let rect = zoneRects[zone] {
                             let scaledW = rect.width * scaleX
                             let scaledH = rect.height * scaleY
-                            let drawW = zone.isEdge && (zone == .leftEdge || zone == .rightEdge) ? max(scaledW, 4) : max(scaledW, 6)
-                            let drawH = zone.isEdge && (zone == .topEdge || zone == .bottomEdge) ? max(scaledH, 4) : max(scaledH, 6)
+                            let minEdge = UIConstants.Layout.previewMinEdgeThickness
+                            let minCorner = UIConstants.Layout.previewMinCornerSize
+                            let drawW = zone.isEdge && (zone == .leftEdge || zone == .rightEdge) ? max(scaledW, minEdge) : max(scaledW, minCorner)
+                            let drawH = zone.isEdge && (zone == .topEdge || zone == .bottomEdge) ? max(scaledH, minEdge) : max(scaledH, minCorner)
 
-                            let posX = rect.midX * scaleX
-                            let posY = (screenSize.height - rect.midY) * scaleY
+                            let center = ZoneCoordinateMapper.swiftUICenter(of: rect, in: screenRect, scaleX: scaleX, scaleY: scaleY)
 
                             let color: Color = zone.isCorner ? .accentColor : .teal
                             RoundedRectangle(cornerRadius: zone.isCorner ? 3 : 2, style: .continuous)
@@ -84,7 +81,7 @@ struct ZoneGeometryPreviewView: View {
                                         .strokeBorder(color, lineWidth: 1.2)
                                 )
                                 .frame(width: drawW, height: drawH)
-                                .position(x: posX, y: posY)
+                                .position(center)
                         }
                     }
 
@@ -108,7 +105,7 @@ struct ZoneGeometryPreviewView: View {
                 .frame(width: boxWidth, height: boxHeight)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .frame(height: 165)
+            .frame(height: UIConstants.Layout.previewHeight)
         }
         .padding(.vertical, 4)
     }

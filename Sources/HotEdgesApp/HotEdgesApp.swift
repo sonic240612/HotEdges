@@ -1,13 +1,18 @@
 import AppKit
-import HotEdgesCore
+import HotEdgesDomain
 import SwiftUI
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     var onLaunch: (() -> Void)?
+    var onTerminate: (() -> Void)?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
         onLaunch?()
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        onTerminate?()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
@@ -32,6 +37,11 @@ struct HotEdgesApp: App {
                 if state?.settings.rules.isEmpty == true {
                     windowController?.show()
                 }
+            }
+        }
+        appDelegate.onTerminate = { [weak state] in
+            Task { @MainActor in
+                state?.flushPendingSave()
             }
         }
     }

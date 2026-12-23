@@ -1,29 +1,13 @@
 import AppKit
 import CoreGraphics
-import HotEdgesCore
-
-extension ModifierSet {
-    init(nsFlags: NSEvent.ModifierFlags) {
-        var set = ModifierSet()
-        if nsFlags.contains(.command) { set.insert(.command) }
-        if nsFlags.contains(.control) { set.insert(.control) }
-        if nsFlags.contains(.option)  { set.insert(.option) }
-        if nsFlags.contains(.shift)   { set.insert(.shift) }
-        self = set
-    }
-
-    init(cgFlags: CGEventFlags) {
-        var set = ModifierSet()
-        if cgFlags.contains(.maskCommand)   { set.insert(.command) }
-        if cgFlags.contains(.maskControl)   { set.insert(.control) }
-        if cgFlags.contains(.maskAlternate) { set.insert(.option) }
-        if cgFlags.contains(.maskShift)     { set.insert(.shift) }
-        self = set
-    }
-}
+import HotEdgesDomain
+import HotEdgesPlatform
 
 @MainActor
-final class HotEdgesMonitor {
+final class HotEdgesMonitor: PointerMonitoring {
+    private let screenProvider: ScreenProviding
+    private let inputReader: InputStateReading
+
     private var globalMonitor: Any?
     private var localMonitor: Any?
     private var screenObserver: NSObjectProtocol?
@@ -37,6 +21,14 @@ final class HotEdgesMonitor {
 
     var onRuleTriggered: ((ZoneRule, ZoneHit) -> Void)?
     var onActiveHitChanged: ((ZoneHit?) -> Void)?
+
+    init(
+        screenProvider: ScreenProviding = MacScreenProvider(),
+        inputReader: InputStateReading = MacInputStateReader()
+    ) {
+        self.screenProvider = screenProvider
+        self.inputReader = inputReader
+    }
 
     func start(settings: AppSettings) {
         currentSettings = settings
@@ -66,10 +58,7 @@ final class HotEdgesMonitor {
         ) { [weak self] _ in
             Task { @MainActor [weak self] in
                 self?.refreshScreens()
-                self?.engine?.reset()
-                self?.lastObservedPoint = nil
-                self?.lastObservedModifiers = nil
-                self?.onActiveHitChanged?(nil)
+                self?.resetState()
             }
         }
 
@@ -79,10 +68,7 @@ final class HotEdgesMonitor {
     func updateSettings(_ settings: AppSettings) {
         currentSettings = settings
         if !settings.isEnabled {
-            engine?.reset()
-            lastObservedPoint = nil
-            lastObservedModifiers = nil
-            onActiveHitChanged?(nil)
+            resetState()
         }
         syncFallbackTimer()
     }
@@ -91,6 +77,13 @@ final class HotEdgesMonitor {
         stopMonitors()
         engine?.reset()
         engine = nil
+    }
+
+    private func resetState() {
+        engine?.reset()
+        lastObservedPoint = nil
+        lastObservedModifiers = nil
+        onActiveHitChanged?(nil)
     }
 
     private func stopMonitors() {
@@ -116,12 +109,15 @@ final class HotEdgesMonitor {
     private func syncFallbackTimer() {
         let shouldRun = currentSettings.isEnabled && currentSettings.rules.contains(where: \.isEnabled)
         if shouldRun, fallbackTimer == nil {
-            let timer = Timer(timeInterval: 0.02, repeats: true) { [weak self] _ in
+            let timer = Timer(
+                timeInterval: UIConstants.Timing.monitorFallbackInterval,
+                repeats: true
+            ) { [weak self] _ in
                 MainActor.assumeIsolated {
                     self?.processIfPointerChanged()
                 }
             }
-            timer.tolerance = 0.005
+            timer.tolerance = UIConstants.Timing.monitorFallbackTolerance
             RunLoop.main.add(timer, forMode: .common)
             fallbackTimer = timer
         } else if !shouldRun, let fallbackTimer {
@@ -143,15 +139,12 @@ final class HotEdgesMonitor {
     }
 
     private func refreshScreens() {
-        cachedScreens = NSScreen.screens.enumerated().map { idx, screen in
-            let num = (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.stringValue
-            return ScreenDescriptor(id: num ?? "screen-\(idx)", frame: screen.frame)
-        }
+        cachedScreens = screenProvider.screens()
     }
 
     private func processIfPointerChanged() {
-        let point = NSEvent.mouseLocation
-        let modifiers = ModifierSet(cgFlags: CGEventSource.flagsState(.combinedSessionState))
+        let point = inputReader.mouseLocation()
+        let modifiers = inputReader.currentModifiers()
         if point == lastObservedPoint && modifiers == lastObservedModifiers {
             return
         }
@@ -159,8 +152,8 @@ final class HotEdgesMonitor {
     }
 
     private func processCurrentPointerState() {
-        let point = NSEvent.mouseLocation
-        let modifiers = ModifierSet(cgFlags: CGEventSource.flagsState(.combinedSessionState))
+        let point = inputReader.mouseLocation()
+        let modifiers = inputReader.currentModifiers()
         processCurrentPointerState(point: point, modifiers: modifiers)
     }
 
@@ -169,7 +162,7 @@ final class HotEdgesMonitor {
         lastObservedModifiers = modifiers
 
         // Ignore while dragging/holding mouse buttons (prevents interfering with window snapping/tiling).
-        guard NSEvent.pressedMouseButtons == 0 else {
+        guard !inputReader.isAnyMouseButtonPressed() else {
             engine?.reset()
             onActiveHitChanged?(nil)
             return

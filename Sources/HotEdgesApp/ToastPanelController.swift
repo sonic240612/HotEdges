@@ -1,4 +1,5 @@
 import AppKit
+import HotEdgesDomain
 import SwiftUI
 
 private struct ToastView: View {
@@ -12,7 +13,7 @@ private struct ToastView: View {
             Image(systemName: iconName)
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(isError ? Color.red : Color.accentColor)
-                .frame(width: 24, height: 24)
+                .frame(width: UIConstants.Layout.toastIconSize, height: UIConstants.Layout.toastIconSize)
 
             VStack(alignment: .leading, spacing: 1) {
                 Text(title)
@@ -37,9 +38,19 @@ private struct ToastView: View {
 }
 
 @MainActor
-final class ToastPanelController {
+final class ToastPanelController: ToastPresenting {
+    private let screenProvider: ScreenProviding
+    private let inputReader: InputStateReading
     private var panel: NSPanel?
     private var dismissTask: Task<Void, Never>?
+
+    init(
+        screenProvider: ScreenProviding = MacScreenProvider(),
+        inputReader: InputStateReading = MacInputStateReader()
+    ) {
+        self.screenProvider = screenProvider
+        self.inputReader = inputReader
+    }
 
     func show(title: String, subtitle: String, iconName: String, isError: Bool = false) {
         dismissTask?.cancel()
@@ -55,7 +66,7 @@ final class ToastPanelController {
         if let screen = activeScreenForToast() {
             let frame = screen.visibleFrame
             let x = frame.midX - fittingSize.width / 2
-            let y = frame.maxY - fittingSize.height - 18
+            let y = frame.maxY - fittingSize.height - UIConstants.Layout.toastTopMargin
             panel.setFrame(NSRect(x: x, y: y, width: fittingSize.width, height: fittingSize.height), display: true)
         }
 
@@ -68,13 +79,13 @@ final class ToastPanelController {
 
         dismissTask = Task { [weak self] in
             do {
-                try await Task.sleep(for: .milliseconds(1200))
+                try await Task.sleep(for: .milliseconds(UIConstants.Timing.toastDismissDelayMs))
             } catch {
                 return
             }
             guard let self, !Task.isCancelled else { return }
             NSAnimationContext.runAnimationGroup { context in
-                context.duration = 0.25
+                context.duration = UIConstants.Timing.toastFadeDuration
                 self.panel?.animator().alphaValue = 0.0
             } completionHandler: { [weak self] in
                 Task { @MainActor [weak self] in
@@ -90,24 +101,17 @@ final class ToastPanelController {
         if let panel {
             return panel
         }
-        let newPanel = NSPanel(
-            contentRect: NSRect(origin: .zero, size: size),
-            styleMask: [.borderless, .nonactivatingPanel],
-            backing: .buffered,
-            defer: false
+        let newPanel = FloatingPanelFactory.makeOverlayPanel(
+            contentRect: NSRect(origin: .zero, size: size)
         )
-        newPanel.isOpaque = false
-        newPanel.backgroundColor = .clear
-        newPanel.hasShadow = false
-        newPanel.ignoresMouseEvents = true
-        newPanel.level = .statusBar
-        newPanel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
         self.panel = newPanel
         return newPanel
     }
 
-    private func activeScreenForToast() -> NSScreen? {
-        let mouse = NSEvent.mouseLocation
-        return NSScreen.screens.first(where: { $0.frame.contains(mouse) }) ?? NSScreen.main ?? NSScreen.screens.first
+    private func activeScreenForToast() -> ScreenDescriptor? {
+        let screens = screenProvider.screens()
+        guard !screens.isEmpty else { return nil }
+        let mouse = inputReader.mouseLocation()
+        return ScreenGeometry.screenContaining(point: mouse, in: screens) ?? screens.first
     }
 }

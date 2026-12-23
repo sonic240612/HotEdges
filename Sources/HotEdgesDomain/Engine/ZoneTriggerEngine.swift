@@ -17,9 +17,7 @@ public final class ZoneTriggerEngine {
     }
 
     public func reset() {
-        pendingTask?.cancel()
-        pendingTask = nil
-        pendingTarget = nil
+        cancelPending()
         currentHit = nil
         entryModifiers = nil
         lastTriggeredHit = nil
@@ -51,9 +49,7 @@ public final class ZoneTriggerEngine {
 
         let didEnterNewZone = (currentHit != hit)
         if didEnterNewZone {
-            pendingTask?.cancel()
-            pendingTask = nil
-            pendingTarget = nil
+            cancelPending()
             currentHit = hit
             entryModifiers = modifiers
             lastTriggeredHit = nil
@@ -62,9 +58,7 @@ public final class ZoneTriggerEngine {
 
         if settings.requireEntryWithModifiers, let entryModifiers, modifiers != entryModifiers {
             // Modifiers changed after entering the zone; cancel pending dwell if any.
-            pendingTask?.cancel()
-            pendingTask = nil
-            pendingTarget = nil
+            cancelPending()
             return
         }
 
@@ -73,9 +67,7 @@ public final class ZoneTriggerEngine {
             modifiers: modifiers,
             in: settings.rules
         ) else {
-            pendingTask?.cancel()
-            pendingTask = nil
-            pendingTarget = nil
+            cancelPending()
             return
         }
 
@@ -89,9 +81,7 @@ public final class ZoneTriggerEngine {
             return
         }
 
-        pendingTask?.cancel()
-        pendingTask = nil
-        pendingTarget = nil
+        cancelPending()
 
         let dwellMs = max(0, settings.dwellTimeMs)
         if dwellMs == 0 {
@@ -112,9 +102,14 @@ public final class ZoneTriggerEngine {
         }
     }
 
-    private func fire(rule: ZoneRule, hit: ZoneHit) {
+    private func cancelPending() {
+        pendingTask?.cancel()
         pendingTask = nil
         pendingTarget = nil
+    }
+
+    private func fire(rule: ZoneRule, hit: ZoneHit) {
+        cancelPending()
         lastTriggeredHit = hit
         lastTriggeredRuleID = rule.id
         onTrigger(rule, hit)

@@ -1,6 +1,66 @@
-import AppKit
-import HotEdgesCore
+import HotEdgesDomain
 import SwiftUI
+
+private struct ZoneButtonView: View {
+    @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var runtimeState: RuntimeMonitorState
+
+    let zone: ScreenZone
+    let width: CGFloat?
+    let height: CGFloat?
+
+    var body: some View {
+        let rules = appState.rules(for: zone).filter(\.isEnabled)
+        let isSelected = appState.selectedZone == zone
+        let isLiveHit = runtimeState.activeHit?.zone == zone
+        let hasRules = !rules.isEmpty
+
+        Button {
+            appState.selectedZone = zone
+        } label: {
+            VStack(spacing: 2) {
+                Text(zone.shortTitle)
+                    .font(.system(size: 10.5, weight: isSelected ? .bold : .medium))
+                    .lineLimit(1)
+                if let first = rules.first {
+                    Text(rules.count > 1 ? "\(first.modifiers.symbols) +\(rules.count - 1)" : (first.modifiers.isEmpty ? "항상" : first.modifiers.symbols))
+                        .font(.system(size: 9.5, weight: .semibold))
+                        .foregroundStyle(isSelected ? .white.opacity(0.95) : Color.accentColor)
+                        .lineLimit(1)
+                }
+            }
+            .frame(maxWidth: width ?? .infinity, maxHeight: height ?? .infinity)
+            .frame(width: width, height: height)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(backgroundColor(isSelected: isSelected, isLiveHit: isLiveHit, hasRules: hasRules))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder(
+                        borderColor(isSelected: isSelected, isLiveHit: isLiveHit, hasRules: hasRules),
+                        lineWidth: isSelected || isLiveHit ? 1.8 : 1
+                    )
+            )
+            .foregroundStyle(isSelected ? Color.white : Color.primary)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func backgroundColor(isSelected: Bool, isLiveHit: Bool, hasRules: Bool) -> Color {
+        if isLiveHit { return Color.green.opacity(0.32) }
+        if isSelected { return Color.accentColor }
+        if hasRules { return Color.accentColor.opacity(0.14) }
+        return Color(nsColor: .controlBackgroundColor).opacity(0.85)
+    }
+
+    private func borderColor(isSelected: Bool, isLiveHit: Bool, hasRules: Bool) -> Color {
+        if isLiveHit { return Color.green }
+        if isSelected { return Color.accentColor }
+        if hasRules { return Color.accentColor.opacity(0.55) }
+        return Color.secondary.opacity(0.25)
+    }
+}
 
 struct ScreenZoneMapView: View {
     @EnvironmentObject private var appState: AppState
@@ -42,7 +102,7 @@ struct ScreenZoneMapView: View {
 
                 // Proportional perimeter visualizer along the bezel edge
                 GeometryReader { geo in
-                    let screenSize = NSScreen.main?.frame.size ?? NSScreen.screens.first?.frame.size ?? CGSize(width: 1440, height: 900)
+                    let screenSize = appState.primaryScreenSize
                     let rect = CGRect(origin: .zero, size: screenSize)
                     let zoneRects = ScreenGeometry.zoneRects(
                         for: rect,
@@ -56,17 +116,16 @@ struct ScreenZoneMapView: View {
                     ZStack {
                         ForEach(ScreenZone.allCases) { zone in
                             if let zr = zoneRects[zone] {
-                                let w = max(zr.width * scaleX, zone.isCorner ? 8 : 4)
-                                let h = max(zr.height * scaleY, zone.isCorner ? 8 : 4)
-                                let px = zr.midX * scaleX
-                                let py = (screenSize.height - zr.midY) * scaleY
+                                let w = max(zr.width * scaleX, zone.isCorner ? UIConstants.Layout.zoneMapMinCornerSize : UIConstants.Layout.zoneMapMinEdgeThickness)
+                                let h = max(zr.height * scaleY, zone.isCorner ? UIConstants.Layout.zoneMapMinCornerSize : UIConstants.Layout.zoneMapMinEdgeThickness)
+                                let center = ZoneCoordinateMapper.swiftUICenter(of: zr, in: rect, scaleX: scaleX, scaleY: scaleY)
                                 let isSelected = appState.selectedZone == zone
                                 let color: Color = zone.isCorner ? .accentColor : .teal
 
                                 RoundedRectangle(cornerRadius: 2)
                                     .fill(color.opacity(isSelected ? 0.55 : 0.25))
                                     .frame(width: w, height: h)
-                                    .position(x: px, y: py)
+                                    .position(center)
                             }
                         }
                     }
@@ -91,103 +150,37 @@ struct ScreenZoneMapView: View {
                 .padding(.horizontal, 12)
 
                 // 3x3 interactive zone overlay around the screen perimeter
-                let gap = max(8.0, (1.0 - appState.settings.edgeLengthRatio) * 38.0)
-                let cornerScale = min(max(appState.settings.cornerSize / 60.0, 0.8), 1.35)
-                let cornerW = 54.0 * cornerScale
-                let cornerH = 32.0 * min(cornerScale, 1.2)
-                VStack(spacing: gap * 0.45) {
+                let gap = max(UIConstants.Layout.zoneMapMinGap, (1.0 - appState.settings.edgeLengthRatio) * UIConstants.Layout.zoneMapGapFactor)
+                let cornerScale = min(
+                    max(appState.settings.cornerSize / UIConstants.Layout.zoneMapCornerBaseScale, UIConstants.Layout.zoneMapCornerMinScale),
+                    UIConstants.Layout.zoneMapCornerMaxScale
+                )
+                let cornerW = UIConstants.Layout.zoneMapCornerBaseWidth * cornerScale
+                let cornerH = UIConstants.Layout.zoneMapCornerBaseHeight * min(cornerScale, UIConstants.Layout.zoneMapCornerMaxHeightScale)
+                VStack(spacing: gap * UIConstants.Layout.zoneMapVerticalGapRatio) {
                     HStack(spacing: gap) {
-                        zoneButton(.topLeft, width: cornerW, height: cornerH)
-                        zoneButton(.topEdge, height: 30)
-                        zoneButton(.topRight, width: cornerW, height: cornerH)
+                        ZoneButtonView(zone: .topLeft, width: cornerW, height: cornerH)
+                        ZoneButtonView(zone: .topEdge, width: nil, height: UIConstants.Layout.zoneMapEdgeButtonHeight)
+                        ZoneButtonView(zone: .topRight, width: cornerW, height: cornerH)
                     }
                     HStack(spacing: 6) {
-                        zoneButton(.leftEdge, width: 52)
+                        ZoneButtonView(zone: .leftEdge, width: UIConstants.Layout.zoneMapEdgeButtonWidth, height: nil)
                         Spacer()
-                        zoneButton(.rightEdge, width: 52)
+                        ZoneButtonView(zone: .rightEdge, width: UIConstants.Layout.zoneMapEdgeButtonWidth, height: nil)
                     }
                     HStack(spacing: gap) {
-                        zoneButton(.bottomLeft, width: cornerW, height: cornerH)
-                        zoneButton(.bottomEdge, height: 30)
-                        zoneButton(.bottomRight, width: cornerW, height: cornerH)
+                        ZoneButtonView(zone: .bottomLeft, width: cornerW, height: cornerH)
+                        ZoneButtonView(zone: .bottomEdge, width: nil, height: UIConstants.Layout.zoneMapEdgeButtonHeight)
+                        ZoneButtonView(zone: .bottomRight, width: cornerW, height: cornerH)
                     }
                 }
                 .padding(10)
             }
-            .frame(height: 240)
+            .frame(height: UIConstants.Layout.zoneMapHeight)
 
             Text("모서리 또는 꼭짓점을 클릭하여 동작과 키 조합을 설정하세요.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
-    }
-
-    @ViewBuilder
-    private func zoneButton(
-        _ zone: ScreenZone,
-        width: CGFloat? = nil,
-        height: CGFloat? = nil
-    ) -> some View {
-        let rules = appState.rules(for: zone).filter(\.isEnabled)
-        let isSelected = appState.selectedZone == zone
-        let isLiveHit = appState.activeHit?.zone == zone
-        let hasRules = !rules.isEmpty
-
-        Button {
-            appState.selectedZone = zone
-        } label: {
-            VStack(spacing: 2) {
-                Text(zone.shortTitle)
-                    .font(.system(size: 10.5, weight: isSelected ? .bold : .medium))
-                    .lineLimit(1)
-                if let first = rules.first {
-                    Text(rules.count > 1 ? "\(first.modifiers.symbols) +\(rules.count - 1)" : (first.modifiers.isEmpty ? "항상" : first.modifiers.symbols))
-                        .font(.system(size: 9.5, weight: .semibold))
-                        .foregroundStyle(isSelected ? .white.opacity(0.95) : Color.accentColor)
-                        .lineLimit(1)
-                }
-            }
-            .frame(maxWidth: width ?? .infinity, maxHeight: height ?? .infinity)
-            .frame(width: width, height: height)
-            .background(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(backgroundColor(isSelected: isSelected, isLiveHit: isLiveHit, hasRules: hasRules))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .strokeBorder(
-                        borderColor(isSelected: isSelected, isLiveHit: isLiveHit, hasRules: hasRules),
-                        lineWidth: isSelected || isLiveHit ? 1.8 : 1
-                    )
-            )
-            .foregroundStyle(isSelected ? Color.white : Color.primary)
-        }
-        .buttonStyle(.plain)
-    }
-
-    private func backgroundColor(isSelected: Bool, isLiveHit: Bool, hasRules: Bool) -> Color {
-        if isLiveHit {
-            return Color.green.opacity(0.32)
-        }
-        if isSelected {
-            return Color.accentColor
-        }
-        if hasRules {
-            return Color.accentColor.opacity(0.14)
-        }
-        return Color(nsColor: .controlBackgroundColor).opacity(0.85)
-    }
-
-    private func borderColor(isSelected: Bool, isLiveHit: Bool, hasRules: Bool) -> Color {
-        if isLiveHit {
-            return Color.green
-        }
-        if isSelected {
-            return Color.accentColor
-        }
-        if hasRules {
-            return Color.accentColor.opacity(0.55)
-        }
-        return Color.secondary.opacity(0.25)
     }
 }

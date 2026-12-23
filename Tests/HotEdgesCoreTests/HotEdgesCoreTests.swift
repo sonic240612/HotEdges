@@ -277,4 +277,25 @@ struct ConfigStoreTests {
 
         #expect(fired == [.volumeDown, .volumeUp, .volumeUp])
     }
+
+    @Test("Corrupted config file is backed up and reported via loadWithReport")
+    func corruptedConfigBackupAndReport() throws {
+        let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: tmpDir) }
+        try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+
+        let configURL = tmpDir.appendingPathComponent("config.json")
+        let brokenContent = "{ invalid json !!"
+        try brokenContent.write(to: configURL, atomically: true, encoding: .utf8)
+
+        let store = ConfigStore(configURL: configURL)
+        let result = store.loadWithReport()
+
+        #expect(result.settings == AppSettings())
+        #expect(result.errorMessage != nil)
+        let backupURL = try #require(result.backupURL)
+        #expect(FileManager.default.fileExists(atPath: backupURL.path))
+        let backedUpText = try String(contentsOf: backupURL, encoding: .utf8)
+        #expect(backedUpText == brokenContent)
+    }
 }

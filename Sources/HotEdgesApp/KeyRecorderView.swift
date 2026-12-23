@@ -1,6 +1,6 @@
 import AppKit
 import Combine
-import HotEdgesCore
+import HotEdgesDomain
 import SwiftUI
 
 @MainActor
@@ -21,7 +21,7 @@ private final class KeyRecorderController: ObservableObject {
         isRecording = true
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             let mods = ModifierSet(nsFlags: event.modifierFlags)
-            if event.keyCode == 53 && mods.isEmpty {
+            if event.keyCode == KeyCodeTable.escape && mods.isEmpty {
                 self?.stop()
                 return nil
             }
@@ -68,7 +68,7 @@ struct KeyRecorderButton: View {
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
-            .frame(minWidth: 180)
+            .frame(minWidth: UIConstants.Layout.keyRecorderMinWidth)
             .background(
                 RoundedRectangle(cornerRadius: 7, style: .continuous)
                     .fill(recorder.isRecording ? Color.red.opacity(0.12) : Color(nsColor: .controlBackgroundColor))

@@ -1,76 +1,139 @@
-import AppKit
-import ApplicationServices
 import Combine
-import HotEdgesCore
-import ServiceManagement
-import SwiftUI
+import Foundation
+import HotEdgesDomain
+import HotEdgesPlatform
 
 @MainActor
 final class AppState: ObservableObject {
+    private struct OverlayGeometryKey: Equatable {
+        let visible: Bool
+        let cornerSize: Double
+        let edgeThickness: Double
+        let edgeLengthRatio: Double
+        let ignoreSharedMonitorEdges: Bool
+    }
+
     @Published var settings: AppSettings {
         didSet {
             monitor.updateSettings(settings)
-            persistSettings()
-            updateZoneOverlay()
+            scheduleDebouncedSave()
+            updateZoneOverlayIfNeeded()
         }
     }
 
     @Published var selectedZone: ScreenZone = .topEdge
-    @Published var activeHit: ZoneHit?
-    @Published var isAccessibilityTrusted: Bool = AXIsProcessTrusted()
+    @Published var isAccessibilityTrusted: Bool
     @Published var availableShortcuts: [String] = []
-    @Published var lastActionStatus: String?
     @Published var showZoneOverlayOnScreen: Bool = false {
         didSet {
-            updateZoneOverlay()
+            updateZoneOverlayIfNeeded()
         }
     }
 
-    private let store: ConfigStore
-    private let monitor = HotEdgesMonitor()
-    private let toastController = ToastPanelController()
-    private let overlayController = ZoneOverlayWindowController()
+    let runtimeState: RuntimeMonitorState
+
+    private let store: ConfigStoring
+    private let monitor: PointerMonitoring
+    private let actionExecutor: ActionExecuting
+    private let shortcutsListing: ShortcutsListing
+    private let accessibilityService: AccessibilityServicing
+    private let launchAtLoginService: LaunchAtLoginServicing
+    private let toastController: ToastPresenting
+    private let overlayController: ZoneOverlayPresenting
+    private let screenProvider: ScreenProviding
+    private let fileRevealer: FileRevealing
+    private let saveDebounceMs: Int
+
     private var axTimer: Timer?
+    private var pendingSaveTask: Task<Void, Never>?
+    private var hasUnsavedChanges: Bool = false
+    private var lastOverlayKey: OverlayGeometryKey?
 
-    init(store: ConfigStore = ConfigStore()) {
+    init(
+        store: ConfigStoring = ConfigStore(),
+        monitor: PointerMonitoring? = nil,
+        actionExecutor: ActionExecuting = ActionExecutor.shared,
+        shortcutsListing: ShortcutsListing = ActionExecutor.shared,
+        accessibilityService: AccessibilityServicing = MacAccessibilityService(),
+        launchAtLoginService: LaunchAtLoginServicing = MacLaunchAtLoginService(),
+        toastController: ToastPresenting? = nil,
+        overlayController: ZoneOverlayPresenting? = nil,
+        screenProvider: ScreenProviding = MacScreenProvider(),
+        inputReader: InputStateReading = MacInputStateReader(),
+        fileRevealer: FileRevealing = MacFileRevealer(),
+        runtimeState: RuntimeMonitorState? = nil,
+        saveDebounceMs: Int = UIConstants.Timing.configSaveDebounceMs,
+        enableBackgroundWatchers: Bool = true
+    ) {
+        let resolvedMonitor = monitor ?? HotEdgesMonitor(screenProvider: screenProvider, inputReader: inputReader)
+        let resolvedRuntime = runtimeState ?? RuntimeMonitorState()
         self.store = store
-        self.settings = store.load()
+        self.monitor = resolvedMonitor
+        self.actionExecutor = actionExecutor
+        self.shortcutsListing = shortcutsListing
+        self.accessibilityService = accessibilityService
+        self.launchAtLoginService = launchAtLoginService
+        self.toastController = toastController ?? ToastPanelController(
+            screenProvider: screenProvider,
+            inputReader: inputReader
+        )
+        self.overlayController = overlayController ?? ZoneOverlayWindowController(screenProvider: screenProvider)
+        self.screenProvider = screenProvider
+        self.fileRevealer = fileRevealer
+        self.runtimeState = resolvedRuntime
+        self.saveDebounceMs = max(0, saveDebounceMs)
 
-        monitor.onRuleTriggered = { [weak self] rule, _ in
+        let loadResult = store.loadWithReport()
+        self.settings = loadResult.settings
+        self.isAccessibilityTrusted = accessibilityService.isTrusted()
+        if let loadError = loadResult.errorMessage {
+            resolvedRuntime.lastActionStatus = loadError
+        }
+
+        resolvedMonitor.onRuleTriggered = { [weak self] rule, _ in
             self?.executeRule(rule)
         }
-        monitor.onActiveHitChanged = { [weak self] hit in
-            self?.activeHit = hit
+        resolvedMonitor.onActiveHitChanged = { [weak self] hit in
+            self?.runtimeState.activeHit = hit
         }
-        monitor.start(settings: settings)
+        resolvedMonitor.start(settings: settings)
 
-        refreshAccessibilityStatus()
-        startAccessibilityWatcher()
-        Task {
-            await reloadShortcutsList()
+        if enableBackgroundWatchers {
+            refreshAccessibilityStatus()
+            startAccessibilityWatcher()
+            Task {
+                await reloadShortcutsList()
+            }
         }
+    }
+
+    var primaryScreenSize: CGSize {
+        screenProvider.primaryScreenSize()
+    }
+
+    var configFileURL: URL {
+        store.configURL
     }
 
     func refreshAccessibilityStatus() {
-        isAccessibilityTrusted = AXIsProcessTrusted()
+        isAccessibilityTrusted = accessibilityService.isTrusted()
     }
 
     func requestAccessibilityPermission() {
-        // Trigger system prompt without blocking Swift concurrency.
-        let promptKey = "AXTrustedCheckOptionPrompt" as CFString
-        let options = [promptKey: true] as CFDictionary
-        _ = AXIsProcessTrustedWithOptions(options)
+        accessibilityService.requestPermission()
         refreshAccessibilityStatus()
     }
 
     func openAccessibilitySettings() {
-        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
-            NSWorkspace.shared.open(url)
-        }
+        accessibilityService.openSettings()
+    }
+
+    func revealConfigFile() {
+        fileRevealer.reveal(store.configURL)
     }
 
     func reloadShortcutsList() async {
-        availableShortcuts = await ActionExecutor.fetchAvailableShortcuts()
+        availableShortcuts = await shortcutsListing.fetchAvailableShortcuts()
     }
 
     func rules(for zone: ScreenZone) -> [ZoneRule] {
@@ -90,7 +153,7 @@ final class AppState: ObservableObject {
     }
 
     func applyRecommendedPreset() {
-        settings.rules = ConfigStore.recommendedPresetRules()
+        settings.rules = AppDefaults.recommendedPresetRules()
     }
 
     func clearAllRules() {
@@ -103,24 +166,40 @@ final class AppState: ObservableObject {
 
     func setLaunchAtLogin(_ enabled: Bool) {
         settings.launchAtLogin = enabled
-        guard Bundle.main.bundleURL.pathExtension == "app" else { return }
         do {
-            if enabled {
-                try SMAppService.mainApp.register()
-            } else {
-                try SMAppService.mainApp.unregister()
-            }
+            try launchAtLoginService.setEnabled(enabled)
         } catch {
-            lastActionStatus = "로그인 시 자동 실행 설정 실패: \(error.localizedDescription)"
+            runtimeState.lastActionStatus = "로그인 시 자동 실행 설정 실패: \(error.localizedDescription)"
         }
     }
 
     func updateZoneOverlay() {
+        lastOverlayKey = currentOverlayKey()
         overlayController.update(visible: showZoneOverlayOnScreen, settings: settings)
     }
 
-    var configFileURL: URL {
-        store.configURL
+    func flushPendingSave() {
+        pendingSaveTask?.cancel()
+        pendingSaveTask = nil
+        guard hasUnsavedChanges else { return }
+        persistSettingsNow()
+    }
+
+    private func currentOverlayKey() -> OverlayGeometryKey {
+        OverlayGeometryKey(
+            visible: showZoneOverlayOnScreen,
+            cornerSize: settings.cornerSize,
+            edgeThickness: settings.edgeThickness,
+            edgeLengthRatio: settings.edgeLengthRatio,
+            ignoreSharedMonitorEdges: settings.ignoreSharedMonitorEdges
+        )
+    }
+
+    private func updateZoneOverlayIfNeeded() {
+        let key = currentOverlayKey()
+        guard key != lastOverlayKey else { return }
+        lastOverlayKey = key
+        overlayController.update(visible: showZoneOverlayOnScreen, settings: settings)
     }
 
     private func executeRule(_ rule: ZoneRule) {
@@ -128,9 +207,9 @@ final class AppState: ObservableObject {
         let zoneLabel = "\(modLabel)\(rule.zone.shortTitle)"
 
         Task {
-            let result = await ActionExecutor.execute(rule.action)
+            let result = await actionExecutor.execute(rule.action)
             if result.success {
-                lastActionStatus = "\(zoneLabel) → \(rule.displayLabel)"
+                runtimeState.lastActionStatus = "\(zoneLabel) → \(rule.displayLabel)"
                 if settings.showToastFeedback {
                     toastController.show(
                         title: rule.displayLabel,
@@ -141,7 +220,7 @@ final class AppState: ObservableObject {
                 }
             } else {
                 let errMsg = result.message ?? "실행 실패"
-                lastActionStatus = "오류: \(errMsg)"
+                runtimeState.lastActionStatus = "오류: \(errMsg)"
                 if settings.showToastFeedback {
                     toastController.show(
                         title: "실행 오류",
@@ -154,16 +233,43 @@ final class AppState: ObservableObject {
         }
     }
 
-    private func persistSettings() {
+    private func scheduleDebouncedSave() {
+        hasUnsavedChanges = true
+        pendingSaveTask?.cancel()
+        pendingSaveTask = nil
+
+        if saveDebounceMs == 0 {
+            persistSettingsNow()
+            return
+        }
+
+        let delayMs = saveDebounceMs
+        pendingSaveTask = Task { [weak self] in
+            do {
+                try await Task.sleep(for: .milliseconds(delayMs))
+            } catch {
+                return
+            }
+            guard let self, !Task.isCancelled else { return }
+            self.pendingSaveTask = nil
+            self.persistSettingsNow()
+        }
+    }
+
+    private func persistSettingsNow() {
+        hasUnsavedChanges = false
         do {
             try store.save(settings)
         } catch {
-            lastActionStatus = "설정 저장 실패: \(error.localizedDescription)"
+            runtimeState.lastActionStatus = "설정 저장 실패: \(error.localizedDescription)"
         }
     }
 
     private func startAccessibilityWatcher() {
-        axTimer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { [weak self] _ in
+        axTimer = Timer.scheduledTimer(
+            withTimeInterval: UIConstants.Timing.accessibilityPollInterval,
+            repeats: true
+        ) { [weak self] _ in
             Task { @MainActor [weak self] in
                 self?.refreshAccessibilityStatus()
             }
