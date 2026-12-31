@@ -12,6 +12,9 @@ public struct MacKeyboardEventSender: KeyEventSending {
 
     @MainActor
     public func postRawKeyCombo(keyCode: UInt16, rawFlags: UInt64) async -> ActionExecutionResult {
+        guard accessibility.isTrusted() else {
+            return .accessibilityRequired("단축키/데스크탑 이동에는 손쉬운 사용(Accessibility) 권한이 필요합니다.")
+        }
         guard let pair = makeKeyEventPair(keyCode: keyCode, flags: CGEventFlags(rawValue: rawFlags)) else {
             return .fail("키보드 이벤트 생성 실패")
         }
@@ -25,7 +28,7 @@ public struct MacKeyboardEventSender: KeyEventSending {
     @MainActor
     public func postKeyShortcut(_ shortcut: KeyShortcut) -> ActionExecutionResult {
         guard accessibility.isTrusted() else {
-            return .fail("단축키 전송에는 손쉬운 사용(Accessibility) 권한이 필요합니다.")
+            return .accessibilityRequired("단축키 전송에는 손쉬운 사용(Accessibility) 권한이 필요합니다.")
         }
 
         var flags = shortcut.modifiers.cgEventFlags

@@ -34,8 +34,19 @@ struct HotEdgesApp: App {
 
         appDelegate.onLaunch = { [weak state, weak windowController] in
             Task { @MainActor in
-                if state?.settings.rules.isEmpty == true {
+                guard let state else { return }
+                state.refreshAccessibilityStatus()
+
+                let openedSettings = state.settings.rules.isEmpty
+                if openedSettings {
                     windowController?.show()
+                }
+
+                if !state.isAccessibilityTrusted {
+                    state.requestAccessibilityPermission()
+                    if !openedSettings {
+                        Self.presentAccessibilityAlert(state: state)
+                    }
                 }
             }
         }
@@ -110,5 +121,24 @@ struct HotEdgesApp: App {
             NSApp.terminate(nil)
         }
         .keyboardShortcut("q", modifiers: .command)
+    }
+
+    @MainActor
+    private static func presentAccessibilityAlert(state: AppState) {
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "손쉬운 사용 권한이 필요합니다"
+        alert.informativeText = """
+        단축키 전송, 데스크탑 이동, 알림 센터 열기 기능을 사용하려면 시스템 설정 → 개인정보 보호 및 보안 → 손쉬운 사용에서 HotEdges를 허용해 주세요.
+
+        권한을 부여한 뒤에는 반드시 HotEdges 앱을 재시작해야 정상적으로 적용됩니다. (앱을 새로 빌드하거나 업데이트했다면 기존 항목을 목록에서 제거(-)한 뒤 다시 추가하고 재시작해 주세요.)
+        """
+        alert.addButton(withTitle: "설정 열기")
+        alert.addButton(withTitle: "나중에")
+
+        if alert.runModal() == .alertFirstButtonReturn {
+            state.openAccessibilitySettings()
+        }
     }
 }

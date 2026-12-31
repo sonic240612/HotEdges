@@ -41,7 +41,7 @@ public struct MacSystemBridge: SystemBridging {
     @MainActor
     public func toggleNotificationCenter() -> ActionExecutionResult {
         guard accessibility.isTrusted() else {
-            return .fail("알림 센터를 열려면 손쉬운 사용(Accessibility) 권한이 필요합니다.")
+            return .accessibilityRequired("알림 센터를 열려면 손쉬운 사용(Accessibility) 권한이 필요합니다.")
         }
         guard let controlCenter = NSRunningApplication
             .runningApplications(withBundleIdentifier: PlatformConstants.BundleIdentifiers.controlCenter)
@@ -52,13 +52,20 @@ public struct MacSystemBridge: SystemBridging {
         let appElement = AXUIElementCreateApplication(controlCenter.processIdentifier)
         var menuBarRef: CFTypeRef?
         let err = AXUIElementCopyAttributeValue(appElement, kAXExtrasMenuBarAttribute as CFString, &menuBarRef)
+        if err == .apiDisabled {
+            return .accessibilityRequired("알림 센터를 열려면 손쉬운 사용(Accessibility) 권한이 필요합니다.")
+        }
         guard err == .success, let menuBarRef else {
             return .fail("메뉴 막대 요소에 접근할 수 없습니다.")
         }
 
         let menuBar = unsafeDowncast(menuBarRef, to: AXUIElement.self)
         var childrenRef: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(menuBar, kAXChildrenAttribute as CFString, &childrenRef) == .success,
+        let childrenErr = AXUIElementCopyAttributeValue(menuBar, kAXChildrenAttribute as CFString, &childrenRef)
+        if childrenErr == .apiDisabled {
+            return .accessibilityRequired("알림 센터를 열려면 손쉬운 사용(Accessibility) 권한이 필요합니다.")
+        }
+        guard childrenErr == .success,
               let items = childrenRef as? [AXUIElement],
               !items.isEmpty else {
             return .fail("알림 센터 메뉴 막대 항목을 찾을 수 없습니다.")
@@ -71,6 +78,9 @@ public struct MacSystemBridge: SystemBridging {
         let pressResult = AXUIElementPerformAction(itemToPress, kAXPressAction as CFString)
         if pressResult == .success {
             return .ok()
+        }
+        if pressResult == .apiDisabled {
+            return .accessibilityRequired("알림 센터를 열려면 손쉬운 사용(Accessibility) 권한이 필요합니다.")
         }
         return .fail("알림 센터 실행 실패 (AX 오류: \(pressResult.rawValue))")
     }

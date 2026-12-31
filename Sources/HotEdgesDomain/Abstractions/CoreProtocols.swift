@@ -4,10 +4,12 @@ import Foundation
 public struct ActionExecutionResult: Sendable {
     public let success: Bool
     public let message: String?
+    public let requiresAccessibility: Bool
 
-    public init(success: Bool, message: String? = nil) {
+    public init(success: Bool, message: String? = nil, requiresAccessibility: Bool = false) {
         self.success = success
         self.message = message
+        self.requiresAccessibility = requiresAccessibility
     }
 
     public static func ok() -> ActionExecutionResult {
@@ -16,6 +18,10 @@ public struct ActionExecutionResult: Sendable {
 
     public static func fail(_ message: String) -> ActionExecutionResult {
         ActionExecutionResult(success: false, message: message)
+    }
+
+    public static func accessibilityRequired(_ message: String) -> ActionExecutionResult {
+        ActionExecutionResult(success: false, message: message, requiresAccessibility: true)
     }
 }
 

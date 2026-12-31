@@ -24,7 +24,7 @@
 
 | 플랫폼 | 배포 파일 | 설명 |
 | --- | --- | --- |
-| **macOS (Apple Silicon)** | [HotEdges-v1.0.0-macOS-arm64.zip](https://github.com/sonic240612/HotEdges/releases/download/v1.0.0/HotEdges-v1.0.0-macOS-arm64.zip) | macOS 14+ 네이티브 메뉴바 앱 |
+| **macOS (Apple Silicon)** | [HotEdges-v1.1.3-macOS-arm64.zip](https://github.com/sonic240612/HotEdges/releases/download/v1.1.3/HotEdges-v1.1.3-macOS-arm64.zip) | macOS 14+ 네이티브 메뉴바 앱 |
 | **Windows (x64, 설치 파일)** | [HotEdges-v1.1.1-Windows-x64-Setup.exe](https://github.com/sonic240612/HotEdges/releases/latest/download/HotEdges-v1.1.1-Windows-x64-Setup.exe) | 설치 마법사 · 시작 메뉴/바탕화면 바로가기 · 자동 실행 · 제거 지원 |
 | **Windows (x64, 무설치 포터블)** | [HotEdges-v1.1.1-Windows-x64-Portable.zip](https://github.com/sonic240612/HotEdges/releases/latest/download/HotEdges-v1.1.1-Windows-x64-Portable.zip) | 압축 해제 후 `HotEdges.exe` 단독 실행 |
 
@@ -82,7 +82,7 @@ open dist/HotEdges.app
 ```
 
 빌드된 `dist/HotEdges.app`을 `/Applications`로 이동해 사용할 수 있습니다.  
-> **권한 안내**: 단축키 전송, 왼쪽/오른쪽 데스크탑 이동, 알림 센터 열기 동작은 **시스템 설정 → 개인정보 보호 및 보안 → 손쉬운 사용(Accessibility)** 권한이 필요합니다. (앱을 재빌드한 경우 기존 항목을 `-`로 제거한 뒤 다시 추가하세요.)
+> **권한 안내**: 단축키 전송, 왼쪽/오른쪽 데스크탑 이동, 알림 센터 열기 동작은 **시스템 설정 → 개인정보 보호 및 보안 → 손쉬운 사용(Accessibility)** 권한이 필요합니다. 권한을 부여한 뒤에는 **반드시 앱을 재시작**해 주세요. (앱을 재빌드한 경우 기존 항목을 `-`로 제거한 뒤 다시 추가하고 재시작하세요.)
 
 ### Windows
 

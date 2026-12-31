@@ -1,3 +1,4 @@
+import AppKit
 import Combine
 import Foundation
 import HotEdgesDomain
@@ -23,6 +24,7 @@ final class AppState: ObservableObject {
 
     @Published var selectedZone: ScreenZone = .topEdge
     @Published var isAccessibilityTrusted: Bool
+    @Published var accessibilityNeedsManualEnable: Bool = false
     @Published var availableShortcuts: [String] = []
     @Published var showZoneOverlayOnScreen: Bool = false {
         didSet {
@@ -45,7 +47,10 @@ final class AppState: ObservableObject {
     private let saveDebounceMs: Int
 
     private var axTimer: Timer?
+    private var axDistributedObserver: NSObjectProtocol?
+    private var appActiveObserver: NSObjectProtocol?
     private var pendingSaveTask: Task<Void, Never>?
+    private var pendingAXRecheckTask: Task<Void, Never>?
     private var hasUnsavedChanges: Bool = false
     private var lastOverlayKey: OverlayGeometryKey?
 
@@ -116,16 +121,46 @@ final class AppState: ObservableObject {
     }
 
     func refreshAccessibilityStatus() {
-        isAccessibilityTrusted = accessibilityService.isTrusted()
+        let trusted = accessibilityService.isTrusted()
+        isAccessibilityTrusted = trusted
+        if trusted {
+            accessibilityNeedsManualEnable = false
+        }
     }
 
     func requestAccessibilityPermission() {
         accessibilityService.requestPermission()
         refreshAccessibilityStatus()
+
+        pendingAXRecheckTask?.cancel()
+        pendingAXRecheckTask = Task { [weak self] in
+            do {
+                try await Task.sleep(for: .milliseconds(UIConstants.Timing.accessibilityPromptCheckDelayMs))
+            } catch {
+                return
+            }
+            guard let self, !Task.isCancelled else { return }
+            self.refreshAccessibilityStatus()
+            if !self.isAccessibilityTrusted {
+                self.accessibilityNeedsManualEnable = true
+            }
+        }
     }
 
     func openAccessibilitySettings() {
         accessibilityService.openSettings()
+    }
+
+    func relaunchApplication() {
+        flushPendingSave()
+        let config = NSWorkspace.OpenConfiguration()
+        config.createsNewApplicationInstance = true
+        NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: config) { _, error in
+            guard error == nil else { return }
+            DispatchQueue.main.async {
+                NSApp.terminate(nil)
+            }
+        }
     }
 
     func revealConfigFile() {
@@ -221,11 +256,15 @@ final class AppState: ObservableObject {
             } else {
                 let errMsg = result.message ?? "실행 실패"
                 runtimeState.lastActionStatus = "오류: \(errMsg)"
-                if settings.showToastFeedback {
+                if result.requiresAccessibility {
+                    isAccessibilityTrusted = false
+                    accessibilityNeedsManualEnable = true
+                }
+                if settings.showToastFeedback || result.requiresAccessibility {
                     toastController.show(
-                        title: "실행 오류",
+                        title: result.requiresAccessibility ? "손쉬운 사용 권한 필요" : "실행 오류",
                         subtitle: errMsg,
-                        iconName: "exclamationmark.triangle.fill",
+                        iconName: result.requiresAccessibility ? "exclamationmark.shield.fill" : "exclamationmark.triangle.fill",
                         isError: true
                     )
                 }
@@ -269,6 +308,27 @@ final class AppState: ObservableObject {
         axTimer = Timer.scheduledTimer(
             withTimeInterval: UIConstants.Timing.accessibilityPollInterval,
             repeats: true
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.refreshAccessibilityStatus()
+            }
+        }
+
+        axDistributedObserver = DistributedNotificationCenter.default().addObserver(
+            forName: NSNotification.Name(PlatformConstants.Accessibility.distributedNotificationName),
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .milliseconds(UIConstants.Timing.accessibilityNotificationSettleMs))
+                self?.refreshAccessibilityStatus()
+            }
+        }
+
+        appActiveObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification,
+            object: nil,
+            queue: .main
         ) { [weak self] _ in
             Task { @MainActor [weak self] in
                 self?.refreshAccessibilityStatus()

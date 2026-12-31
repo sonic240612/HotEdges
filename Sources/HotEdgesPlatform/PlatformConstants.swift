@@ -53,6 +53,7 @@ public enum PlatformConstants {
 
     public enum Accessibility {
         public static let trustedCheckOptionPromptKey = "AXTrustedCheckOptionPrompt"
+        public static let distributedNotificationName = "com.apple.accessibility.api"
         public static let clockKeyword = "clock"
         public static let notificationKeyword = "notification"
     }

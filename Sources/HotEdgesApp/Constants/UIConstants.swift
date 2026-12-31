@@ -6,6 +6,8 @@ enum UIConstants {
         static let monitorFallbackInterval: TimeInterval = 0.02
         static let monitorFallbackTolerance: TimeInterval = 0.005
         static let accessibilityPollInterval: TimeInterval = 2.0
+        static let accessibilityNotificationSettleMs: Int = 120
+        static let accessibilityPromptCheckDelayMs: Int = 450
         static let configSaveDebounceMs: Int = 200
         static let toastDismissDelayMs: Int = 1200
         static let toastFadeDuration: TimeInterval = 0.25

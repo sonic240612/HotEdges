@@ -160,6 +160,7 @@ struct DefaultActionExecutorTests {
         let untrustedExec = makeExecutor(keySender: keySender, accessibility: ax)
         let untrustedResult = await untrustedExec.execute(.system(.moveLeftSpace))
         #expect(!untrustedResult.success)
+        #expect(untrustedResult.requiresAccessibility)
         #expect(keySender.rawCombos.isEmpty)
 
         ax.trusted = true

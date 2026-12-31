@@ -205,7 +205,7 @@ public final class DefaultActionExecutor: ActionExecuting, ShortcutsListing {
     private func triggerSpaceSwitch(symbolicHotKeyID: Int32, defaultKeyCode: UInt16) async -> ActionExecutionResult {
         let isTrusted = await MainActor.run { accessibility.isTrusted() }
         guard isTrusted else {
-            return .fail("데스크탑 이동에는 손쉬운 사용(Accessibility) 권한이 필요합니다.")
+            return .accessibilityRequired("데스크탑 이동에는 손쉬운 사용(Accessibility) 권한이 필요합니다.")
         }
 
         let resolved = hotKeyResolver.resolve(
