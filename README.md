@@ -1,9 +1,28 @@
-# HotEdges
+<div align="center">
 
-화면의 **4개 꼭짓점(Corner) + 4개 모서리(Edge)** 를 모두 활용할 수 있도록 확장한 네이티브 핫존(Hot Zone) 유틸리티입니다.  
-**macOS** (SwiftUI 메뉴바 앱)와 **Windows** (WPF / .NET Framework 4.8 시스템 트레이 앱) 네이티브 버전을 모두 제공합니다.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/banner-ko-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/banner-ko-light.svg">
+  <img alt="HotEdges — macOS · Windows 네이티브 핫존" src="docs/assets/banner-ko-dark.svg" width="100%">
+</picture>
 
-> **한국어** | [English](README.en.md) · [다운로드](#다운로드) · [주요 기능](#주요-기능) · [빌드 및 실행](#빌드-및-실행) · [프로젝트 구조](#프로젝트-구조) · [Windows 가이드](Windows/README.md)
+<br>
+
+[🇺🇸 English](README.en.md) &nbsp;·&nbsp; [다운로드](#다운로드) &nbsp;·&nbsp; [주요 기능](#주요-기능) &nbsp;·&nbsp; [빌드 및 실행](#빌드-및-실행) &nbsp;·&nbsp; [프로젝트 구조](#프로젝트-구조) &nbsp;·&nbsp; [Windows 가이드](Windows/README.md)
+
+<br>
+
+![macOS 14+](https://img.shields.io/badge/macOS-14%2B-4A5568?style=flat&logo=apple&logoColor=white)
+![Swift 6](https://img.shields.io/badge/Swift-6-F05138?style=flat&logo=swift&logoColor=white)
+![Windows 10 / 11 x64](https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-0078D4?style=flat)
+![.NET 4.8 WPF](https://img.shields.io/badge/.NET-4.8%20WPF-512BD4?style=flat&logo=dotnet&logoColor=white)
+[![Release v1.1.3](https://img.shields.io/badge/Release-v1.1.3-2EA043?style=flat)](https://github.com/sonic240612/HotEdges/releases/latest)
+
+<br>
+
+화면의 **4개 꼭짓점(Corner) + 4개 모서리(Edge)** 를 모두 활용하는 **macOS · Windows** 네이티브 핫존 유틸리티입니다.
+
+</div>
 
 ---
 
@@ -25,8 +44,8 @@
 | 플랫폼 | 배포 파일 | 설명 |
 | --- | --- | --- |
 | **macOS (Apple Silicon)** | [HotEdges-v1.1.3-macOS-arm64.zip](https://github.com/sonic240612/HotEdges/releases/download/v1.1.3/HotEdges-v1.1.3-macOS-arm64.zip) | macOS 14+ 네이티브 메뉴바 앱 |
-| **Windows (x64, 설치 파일)** | [HotEdges-v1.1.1-Windows-x64-Setup.exe](https://github.com/sonic240612/HotEdges/releases/latest/download/HotEdges-v1.1.1-Windows-x64-Setup.exe) | 설치 마법사 · 시작 메뉴/바탕화면 바로가기 · 자동 실행 · 제거 지원 |
-| **Windows (x64, 무설치 포터블)** | [HotEdges-v1.1.1-Windows-x64-Portable.zip](https://github.com/sonic240612/HotEdges/releases/latest/download/HotEdges-v1.1.1-Windows-x64-Portable.zip) | 압축 해제 후 `HotEdges.exe` 단독 실행 |
+| **Windows (x64, 설치 파일)** | [HotEdges-v1.1.3-Windows-x64-Setup.exe](https://github.com/sonic240612/HotEdges/releases/download/v1.1.3/HotEdges-v1.1.3-Windows-x64-Setup.exe) | 설치 마법사 · 시작 메뉴/바탕화면 바로가기 · 자동 실행 · 제거 지원 |
+| **Windows (x64, 무설치 포터블)** | [HotEdges-v1.1.3-Windows-x64-Portable.zip](https://github.com/sonic240612/HotEdges/releases/download/v1.1.3/HotEdges-v1.1.3-Windows-x64-Portable.zip) | 압축 해제 후 `HotEdges.exe` 단독 실행 |
 
 > 모든 릴리스 목록은 [GitHub Releases](https://github.com/sonic240612/HotEdges/releases)에서 확인할 수 있습니다.  
 > Windows 배포 파일은 개인 프로젝트로 코드 서명이 되어 있지 않아 SmartScreen 경고가 나타날 수 있으며, **추가 정보 → 실행**으로 실행할 수 있습니다.
@@ -42,7 +61,7 @@
 - **보조 키 조합별 다중 규칙 등록**
   - 보조 키 없이 마우스 이동만으로도 실행할 수 있으며, 같은 영역에 서로 다른 키 조합으로 여러 동작을 등록할 수 있습니다.
   - **진입 시점 키 조합 검사** 옵션을 켜면 이미 모서리에 커서가 있을 때 일반 단축키(`⌘W`, `Ctrl+W` 등)를 눌러도 오작동하지 않습니다.
-  - **반응 지연 시간(Dwell Time)** 조절을 지원합니다 (`0 ms` 즉시 실행 ~ `1000 ms`).
+  - **반응 지연 시간(Dwell Time)** 조절을 지원합니다 (`0 ms` 즉시 실행 – `1000 ms`).
 - **실시간 시각화 & 1:1 화면 오버레이**
   - 설정 창에서 현재 모니터 해상도 기준 꼭짓점·모서리·보호 여백 크기를 실시간으로 확인합니다.
   - **실제 화면에 표시** 토글로 클릭 투과 오버레이를 실제 모니터 위에 1:1로 표시할 수 있습니다.
@@ -104,7 +123,7 @@ cd Windows
 .\scripts\build.ps1 -Configuration release
 
 # 4. 설치 파일(Setup.exe) 및 포터블(Portable.zip) 빌드
-.\scripts\build-installer.ps1 -Version 1.1.1
+.\scripts\build-installer.ps1 -Version 1.1.3
 ```
 
 무인(자동) 설치 및 제거, 상세 사용 안내는 [Windows/README.md](Windows/README.md)를 참고하세요.
@@ -115,11 +134,26 @@ cd Windows
 
 ```text
 HotEdges/
+├── docs/assets/                           # GitHub 다크/라이트 대응 README 배너 SVG
 ├── Package.swift                          # macOS Swift Package 정의
 ├── Sources/
-│   ├── HotEdgesCore/                      # macOS 도메인 모델, 지오메트리, 트리거 엔진, 실행기
+│   ├── HotEdgesDomain/                    # macOS 도메인 코어 (플랫폼 비의존)
+│   │   ├── Abstractions/                  # 추상 프로토콜 (CoreProtocols)
+│   │   ├── Defaults/                      # 기본값·제약 상수 (AppDefaults)
+│   │   ├── Engine/                        # 영역 진입·지연 시간 상태 머신 (ZoneTriggerEngine)
+│   │   ├── Geometry/                      # 좌표 프리미티브 및 ScreenGeometry 판정
+│   │   ├── Helpers/                       # 문자열 등 공용 도메인 유틸
+│   │   ├── Mapping/                       # 키 코드 표시명 매퍼 (KeyCodeMapper)
+│   │   ├── Models/                        # 도메인 모델 및 메타데이터
+│   │   └── Persistence/                   # JSON 설정 원자적 저장/로드 (ConfigStore)
+│   ├── HotEdgesPlatform/                  # macOS 시스템 브릿지, 키보드 이벤트, 실행기, Accessibility 3중 검증
+│   ├── HotEdgesCore/                      # HotEdgesDomain + HotEdgesPlatform 재노출 래퍼
 │   └── HotEdgesApp/                       # macOS SwiftUI 메뉴바 앱 및 오버레이 UI
-├── Tests/HotEdgesCoreTests/               # macOS Core 단위 테스트
+│       ├── Abstractions/                  # 앱 계층 프로토콜 (AppProtocols)
+│       ├── Constants/                     # UI 상수 (UIConstants)
+│       ├── Helpers/                       # 좌표 매퍼, 패널 팩토리, 플랫폼 헬퍼
+│       └── Views/                         # 탭·규칙 카드·권한 배너 등 분리된 SwiftUI 뷰
+├── Tests/HotEdgesCoreTests/               # macOS 단위 테스트 (Domain, Platform, Accessibility)
 ├── Resources/                             # macOS 앱 아이콘 및 Info.plist
 ├── scripts/                               # macOS 테스트/빌드/아이콘 생성 스크립트
 └── Windows/
@@ -158,11 +192,11 @@ HotEdges/
 ## 설정 및 문제 해결
 
 - **설정 초기화**: 앱을 종료한 뒤 설정 파일(`config.json`)을 삭제하고 다시 실행하면 기본값으로 시작합니다.
-- **실수 방지 팁**: 꼭짓점으로 이동하다가 모서리가 먼저 반응한다면 **모서리 인식 길이 비율**을 `35~40%`로 줄이거나 **반응 지연 시간**을 `60~120 ms`로 설정해 보세요.
+- **실수 방지 팁**: 꼭짓점으로 이동하다가 모서리가 먼저 반응한다면 **모서리 인식 길이 비율**을 `35–40%`로 줄이거나 **반응 지연 시간**을 `60–120 ms`로 설정해 보세요.
 - **다중 모니터**: 모니터 경계를 오갈 때 동작이 실행된다면 **다중 모니터 공유 경계 무시** 옵션이 켜져 있는지 확인하세요.
 
 ---
 
-## 기여 및 라이선스
+## 기여
 
 버그 제보, 기능 제안, PR은 [Issues](https://github.com/sonic240612/HotEdges/issues)와 [Pull Requests](https://github.com/sonic240612/HotEdges/pulls)를 통해 환영합니다.

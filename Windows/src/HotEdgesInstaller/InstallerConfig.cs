@@ -6,7 +6,7 @@ namespace HotEdgesInstaller
     internal static class InstallerConfig
     {
         public const string AppName = "HotEdges";
-        public const string Version = "1.1.1";
+        public const string Version = "1.1.3";
         public const string Publisher = "Sonic";
         public const string ExeName = "HotEdges.exe";
         public const string UninstallerName = "Uninstall.exe";

@@ -1,11 +1,35 @@
-# HotEdges for Windows
+<div align="center">
 
-macOS용 **HotEdges**의 Windows 네이티브 버전입니다. 화면의 **4개 꼭짓점 + 4개 모서리 끝(상/하/좌/우)** 에 마우스 커서를 가져가 다양한 Windows 동작, 단축키, PowerShell 스크립트, 앱 실행 등을 트리거할 수 있는 시스템 트레이 앱입니다.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../docs/assets/banner-win-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="../docs/assets/banner-win-light.svg">
+  <img alt="HotEdges for Windows" src="../docs/assets/banner-win-dark.svg" width="100%">
+</picture>
+
+<br>
+
+[← 메인 README](../README.md) &nbsp;·&nbsp; [🇺🇸 English](../README.en.md) &nbsp;·&nbsp; [설치 및 실행](#설치-및-실행-방법) &nbsp;·&nbsp; [주요 기능](#주요-기능) &nbsp;·&nbsp; [소스 빌드](#소스에서-빌드-및-패키징)
+
+<br>
+
+![Windows 10 / 11 x64](https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-0078D4?style=flat)
+![C# WPF](https://img.shields.io/badge/C%23-WPF-239120?style=flat)
+![.NET Framework 4.8](https://img.shields.io/badge/.NET%20Framework-4.8-512BD4?style=flat&logo=dotnet&logoColor=white)
+[![Release v1.1.3](https://img.shields.io/badge/Release-v1.1.3-2EA043?style=flat)](https://github.com/sonic240612/HotEdges/releases/latest)
+
+<br>
+
+macOS용 **HotEdges**의 Windows 네이티브 버전 — 화면의 **4개 꼭짓점 + 4개 모서리** 시스템 트레이 앱입니다.
+
+</div>
+
+---
 
 ## 설치 및 실행 방법
 
 ### 1. 설치 파일 (`Setup.exe`)로 설치 (권장)
-1. [Releases 페이지](https://github.com/sonic240612/HotEdges/releases/latest)에서 `HotEdges-v1.1.1-Windows-x64-Setup.exe`를 내려받아 실행합니다.
+1. [HotEdges-v1.1.3-Windows-x64-Setup.exe](https://github.com/sonic240612/HotEdges/releases/download/v1.1.3/HotEdges-v1.1.3-Windows-x64-Setup.exe)를 내려받아 실행합니다.
+   - 코드 서명이 없는 개인 배포 파일이므로 SmartScreen 경고가 나타나면 **추가 정보 → 실행**을 선택하세요.
 2. 설치 폴더(기본: `%LOCALAPPDATA%\Programs\HotEdges`)와 아래 옵션을 선택하고 **설치**를 클릭합니다.
    - 바탕 화면에 바로 가기 만들기
    - 시작 메뉴에 등록하기 (제거 프로그램 포함)
@@ -13,12 +37,12 @@ macOS용 **HotEdges**의 Windows 네이티브 버전입니다. 화면의 **4개 
    - 설치 완료 후 HotEdges 바로 실행
 3. 무인(자동) 설치도 지원합니다:
    ```powershell
-   .\HotEdges-v1.1.1-Windows-x64-Setup.exe /S
+   .\HotEdges-v1.1.3-Windows-x64-Setup.exe /S
    ```
 
 ### 2. 무설치 포터블 (`Portable.zip`) 실행
-- `HotEdges-v1.1.1-Windows-x64-Portable.zip` 압축을 푼 뒤 `HotEdges.exe`를 실행합니다.
-- `.NET Framework 4.8` 기반의 단독 실행 파일(`~136 KB`)로 Windows 10/11에서 별도 런타임 설치 없이 실행됩니다.
+- [HotEdges-v1.1.3-Windows-x64-Portable.zip](https://github.com/sonic240612/HotEdges/releases/download/v1.1.3/HotEdges-v1.1.3-Windows-x64-Portable.zip) 압축을 푼 뒤 `HotEdges.exe`를 실행합니다.
+- `.NET Framework 4.8` 기반의 단독 실행 파일로 Windows 10/11에서 별도 런타임 설치 없이 실행됩니다.
 
 ### 3. 제거 방법
 - **Windows 설정 → 앱 → 설치된 앱**에서 `HotEdges`를 선택해 제거하거나,
@@ -70,8 +94,8 @@ macOS용 **HotEdges**의 Windows 네이티브 버전입니다. 화면의 **4개 
 
 ### 4. 설치 파일(`Setup.exe`) & 포터블(`.zip`) 빌드
 ```powershell
-.\scripts\build-installer.ps1 -Version 1.1.1
+.\scripts\build-installer.ps1 -Version 1.1.3
 ```
 결과물:
-- `dist\HotEdges-v1.1.1-Windows-x64-Setup.exe`
-- `dist\HotEdges-v1.1.1-Windows-x64-Portable.zip`
+- `dist\HotEdges-v1.1.3-Windows-x64-Setup.exe`
+- `dist\HotEdges-v1.1.3-Windows-x64-Portable.zip`

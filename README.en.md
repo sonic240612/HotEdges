@@ -1,9 +1,28 @@
-# HotEdges
+<div align="center">
 
-A native **Hot Zone** utility that extends classic Hot Corners to **all 4 corners + 4 edges** of your screen.  
-Available natively for both **macOS** (SwiftUI menu bar app) and **Windows** (WPF / .NET Framework 4.8 system tray app).
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/banner-en-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/banner-en-light.svg">
+  <img alt="HotEdges — Native hot zones for macOS &amp; Windows" src="docs/assets/banner-en-dark.svg" width="100%">
+</picture>
 
-> [한국어](README.md) | **English** · [Downloads](#downloads) · [Key Features](#key-features) · [Build & Run](#build--run) · [Architecture](#architecture) · [Windows Guide](Windows/README.md)
+<br>
+
+[🇰🇷 한국어](README.md) &nbsp;·&nbsp; [Downloads](#downloads) &nbsp;·&nbsp; [Key Features](#key-features) &nbsp;·&nbsp; [Build & Run](#build--run) &nbsp;·&nbsp; [Architecture](#architecture) &nbsp;·&nbsp; [Windows Guide](Windows/README.md)
+
+<br>
+
+![macOS 14+](https://img.shields.io/badge/macOS-14%2B-4A5568?style=flat&logo=apple&logoColor=white)
+![Swift 6](https://img.shields.io/badge/Swift-6-F05138?style=flat&logo=swift&logoColor=white)
+![Windows 10 / 11 x64](https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-0078D4?style=flat)
+![.NET 4.8 WPF](https://img.shields.io/badge/.NET-4.8%20WPF-512BD4?style=flat&logo=dotnet&logoColor=white)
+[![Release v1.1.3](https://img.shields.io/badge/Release-v1.1.3-2EA043?style=flat)](https://github.com/sonic240612/HotEdges/releases/latest)
+
+<br>
+
+A native **Hot Zone** utility for **macOS & Windows** that extends classic Hot Corners to **all 4 corners + 4 edges**.
+
+</div>
 
 ---
 
@@ -24,9 +43,9 @@ Available natively for both **macOS** (SwiftUI menu bar app) and **Windows** (WP
 
 | Platform | File | Notes |
 | --- | --- | --- |
-| **macOS (Apple Silicon)** | [HotEdges-v1.0.0-macOS-arm64.zip](https://github.com/sonic240612/HotEdges/releases/download/v1.0.0/HotEdges-v1.0.0-macOS-arm64.zip) | macOS 14+ native menu bar app |
-| **Windows (x64, Installer)** | [HotEdges-v1.1.1-Windows-x64-Setup.exe](https://github.com/sonic240612/HotEdges/releases/latest/download/HotEdges-v1.1.1-Windows-x64-Setup.exe) | Wizard setup · Start Menu/Desktop shortcuts · Autostart · Uninstaller |
-| **Windows (x64, Portable)** | [HotEdges-v1.1.1-Windows-x64-Portable.zip](https://github.com/sonic240612/HotEdges/releases/latest/download/HotEdges-v1.1.1-Windows-x64-Portable.zip) | Extract and run `HotEdges.exe` directly |
+| **macOS (Apple Silicon)** | [HotEdges-v1.1.3-macOS-arm64.zip](https://github.com/sonic240612/HotEdges/releases/download/v1.1.3/HotEdges-v1.1.3-macOS-arm64.zip) | macOS 14+ native menu bar app |
+| **Windows (x64, Installer)** | [HotEdges-v1.1.3-Windows-x64-Setup.exe](https://github.com/sonic240612/HotEdges/releases/download/v1.1.3/HotEdges-v1.1.3-Windows-x64-Setup.exe) | Wizard setup · Start Menu/Desktop shortcuts · Autostart · Uninstaller |
+| **Windows (x64, Portable)** | [HotEdges-v1.1.3-Windows-x64-Portable.zip](https://github.com/sonic240612/HotEdges/releases/download/v1.1.3/HotEdges-v1.1.3-Windows-x64-Portable.zip) | Extract and run `HotEdges.exe` directly |
 
 > Browse all releases on the [GitHub Releases page](https://github.com/sonic240612/HotEdges/releases).  
 > Windows binaries are unsigned; if SmartScreen warns on first launch, choose **More info → Run anyway**.
@@ -82,7 +101,7 @@ open dist/HotEdges.app
 ```
 
 Move `dist/HotEdges.app` into `/Applications` for daily use.  
-> **Permissions**: Accessibility permission (**System Settings → Privacy & Security → Accessibility**) is required for sending key shortcuts, switching Spaces, and opening Notification Center. After rebuilding, remove the old entry with `-` and re-add it.
+> **Permissions**: Accessibility permission (**System Settings → Privacy & Security → Accessibility**) is required for sending key shortcuts, switching Spaces, and opening Notification Center. After granting permission, **be sure to restart the app**. (When rebuilding, remove the old entry with `-`, re-add it, and restart.)
 
 ### Windows
 
@@ -104,12 +123,12 @@ cd Windows
 .\scripts\build.ps1 -Configuration release
 
 # 4. Build Setup.exe installer and Portable.zip
-.\scripts\build-installer.ps1 -Version 1.1.1
+.\scripts\build-installer.ps1 -Version 1.1.3
 ```
 
 Silent installation is supported via:
 ```powershell
-.\HotEdges-v1.1.1-Windows-x64-Setup.exe /S
+.\HotEdges-v1.1.3-Windows-x64-Setup.exe /S
 ```
 
 ---
@@ -118,11 +137,26 @@ Silent installation is supported via:
 
 ```text
 HotEdges/
+├── docs/assets/                           # Adaptive dark/light README banner SVGs
 ├── Package.swift                          # macOS Swift Package manifest
 ├── Sources/
-│   ├── HotEdgesCore/                      # macOS domain models, geometry, trigger engine, executor
+│   ├── HotEdgesDomain/                    # Platform-neutral macOS domain core
+│   │   ├── Abstractions/                  # Core protocols (CoreProtocols)
+│   │   ├── Defaults/                      # Defaults & constraints (AppDefaults)
+│   │   ├── Engine/                        # Zone entry & dwell state machine (ZoneTriggerEngine)
+│   │   ├── Geometry/                      # Coordinate primitives & ScreenGeometry hit-testing
+│   │   ├── Helpers/                       # Shared domain helpers
+│   │   ├── Mapping/                       # Virtual key display mapper (KeyCodeMapper)
+│   │   ├── Models/                        # Domain models & metadata
+│   │   └── Persistence/                   # Atomic JSON config load/save (ConfigStore)
+│   ├── HotEdgesPlatform/                  # macOS bridges, key events, process runner & triple-checked Accessibility
+│   ├── HotEdgesCore/                      # Re-export wrapper for HotEdgesDomain + HotEdgesPlatform
 │   └── HotEdgesApp/                       # macOS SwiftUI menu bar app & overlay UI
-├── Tests/HotEdgesCoreTests/               # macOS Core unit tests
+│       ├── Abstractions/                  # App-layer protocols (AppProtocols)
+│       ├── Constants/                     # UI constants (UIConstants)
+│       ├── Helpers/                       # Coordinate mapper, panel factory & platform helpers
+│       └── Views/                         # Modular SwiftUI views (tabs, rule cards, banners)
+├── Tests/HotEdgesCoreTests/               # macOS unit tests (Domain, Platform, Accessibility)
 ├── Resources/                             # macOS app icon and Info.plist
 ├── scripts/                               # macOS test/build/icon scripts
 └── Windows/
